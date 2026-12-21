@@ -1,0 +1,29 @@
+name: Release
+
+# Started by hand: Actions → Release → Run workflow.
+# The version comes from VERSION in dist/pv-flow-card.js.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node --check dist/pv-flow-card.js
+          version=$(sed -n 's/^const VERSION = "\([0-9.]*\)";$/\1/p' dist/pv-flow-card.js)
+          test -n "$version"
+          if gh release view "$version" >/dev/null 2>&1; then
+            echo "::error::Release $version already exists. Raise VERSION first."
+            exit 1
+          fi
+          gh release create "$version" dist/pv-flow-card.js --target "$GITHUB_SHA" --title "$version" --generate-notes

@@ -5,7 +5,7 @@ Eine Karte für Home Assistant, die eine ganze PV-Anlage zeigt: Energiefluss, Ke
 ## Installation
 
 1. `dist/pv-flow-card.js` nach `/config/www/` kopieren.
-2. Unter **Einstellungen → Dashboards → Ressourcen** `/local/pv-flow-card.js?v=0.1.0` als JavaScript-Modul eintragen. Nach jedem Update die Zahl hinter `?v=` erhöhen.
+2. Unter **Einstellungen → Dashboards → Ressourcen** `/local/pv-flow-card.js?v=2026.12.0` als JavaScript-Modul eintragen. Nach jedem Update die Zahl hinter `?v=` erhöhen.
 3. Im Dashboard die Karte **PV Flow Card** hinzufügen und die Entitäten auswählen.
 
 ## Beispiel
