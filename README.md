@@ -1,51 +1,261 @@
 # PV Flow Card
 
-Eine Karte für Home Assistant, die eine ganze PV-Anlage zeigt: Energiefluss, Kennzahlen, Erzeuger mit Modulen und Speicher, 24-Stunden-Verlauf, Tagesbilanz, Prognose und Ersparnis. Alles lässt sich im UI-Editor einstellen (Deutsch und Englisch).
+**[English](#english) · [Deutsch](#deutsch)**
 
-## Installation
+---
 
-1. `dist/pv-flow-card.js` nach `/config/www/` kopieren.
-2. Unter **Einstellungen → Dashboards → Ressourcen** `/local/pv-flow-card.js?v=2026.12.0` als JavaScript-Modul eintragen. Nach jedem Update die Zahl hinter `?v=` erhöhen.
-3. Im Dashboard die Karte **PV Flow Card** hinzufügen und die Entitäten auswählen.
+## English
 
-## Beispiel
+One card for a whole photovoltaic system in Home Assistant: animated energy flow, key figures, inverters with panels and battery,
+24-hour history, daily balance, forecast and savings. Everything can be set up in the visual editor.
 
-Jedes Feld ist optional. Bereiche ohne Entitäten bleiben weg.
+![Day](images/day.webp)
+
+| Night | Light mode | Phone |
+|---|---|---|
+| ![Night](images/night.webp) | ![Light mode](images/light.webp) | ![Phone](images/mobile.webp) |
+
+The pictures show made-up demo data.
+
+### What the card shows
+
+- **Energy flow:** The sun moves across the sky with the time of day, at night the moon and the next sunrise appear. Every panel or string on the roof lights up according to its power. The dots show where the power is flowing: grid, battery and up to six consumers, the rest is shown as "Other".
+- **Key figures:** Yield compared to the forecast, self-sufficiency, self-consumption and today's savings.
+- **Producers:** Any number of inverters with output, panels, temperature and battery. Optionally with an on/off switch and a slider for the output limit.
+- **History:** Solar, home and battery over the last 24 hours, with values when you point at it.
+- **Daily balance:** Own and grid power, export, battery charged and discharged, yield of the month and in total.
+- **Forecast:** Up to seven days. The bar for today fills up with the yield so far.
+- **Savings:** Bars per day or month, plus the payback in percent, days left and date.
+
+Tapping a value opens its details. The switch asks first: the first tap shows "Turn off?", only the second one switches.
+
+One file without external libraries, dark or following the Home Assistant theme, in German and English. `prefers-reduced-motion` is respected.
+
+### Installation
+
+**Marketplace / HACS:** add `https://github.com/pumabaer/ha-pv-flow-card` as a custom repository (type *Dashboard*) and install it.
+
+**Manual:** copy `dist/pv-flow-card.js` to `/config/www/` and add it as a dashboard resource (`/local/pv-flow-card.js`, *JavaScript module*).
+
+Reload the page afterwards.
+
+### Configuration
+
+Add the *PV Flow Card* to a dashboard and pick your entities in the editor. In a sections view it looks best at full width.
+
+![Editor](images/editor.webp)
+
+Every field is optional, sections without entities stay hidden. The same in YAML:
 
 ```yaml
 type: custom:pv-flow-card
-title: Photovoltaik
-theme: dark            # dark = immer dunkel, auto = wie Home Assistant
+title: Photovoltaics
 pv_power: sensor.pv_power
-pv_max: 3000
+pv_max: 9500
 home_power: sensor.home_power
-grid_power: sensor.grid_power        # positiv = Bezug, sonst invert_grid: true
-battery_power: sensor.battery_power  # positiv = entlädt, sonst invert_battery: true
+grid_power: sensor.grid_power            # positive = import
+battery_power: sensor.battery_power      # positive = discharging
 inverters:
-  - name: Dach
+  - name: South roof
     power: sensor.inverter_power
-    strings: [sensor.string_1_power, sensor.string_2_power]
-    string_max: 500
+    strings:
+      - sensor.string_1_power
+      - sensor.string_2_power
+    string_max: 3000
     temperature: sensor.inverter_temperature
     battery_soc: sensor.battery_soc
     battery_power: sensor.battery_power
     battery_temperature: sensor.battery_temperature
-    battery_capacity: 5
-    switch: switch.inverter
+    battery_capacity: 10
     limit: number.inverter_output_limit
+  - name: Balcony
+    power: sensor.balcony_power
+    strings: [sensor.balcony_panel_power]
+    switch: switch.balcony
 consumers:
-  - {entity: sensor.heat_pump_power, name: Wärmepumpe, icon: mdi:heat-pump}
+  - entity: sensor.heat_pump_power
+    name: Heat pump
+    icon: mdi:heat-pump
 day_pv: sensor.pv_energy_today
 day_home: sensor.home_energy_today
 day_import: sensor.grid_import_today
 day_export: sensor.grid_export_today
-forecast: [sensor.forecast_today, sensor.forecast_tomorrow]   # bis zu 7 Tage
+forecast:
+  - sensor.forecast_today
+  - sensor.forecast_tomorrow
 savings_day: sensor.savings_today
 savings_total: sensor.savings_total
-payback: sensor.payback_percent
+extras:
+  - entity: sensor.outside_temperature
+    name: Outside
+    icon: mdi:thermometer
 ```
 
-- Schalter fragen nach: Der erste Tipp zeigt „Ausschalten?“, erst der zweite schaltet.
-- Autarkie, Eigenverbrauch und Gesamt-Ladestand werden berechnet, wenn keine Entität gewählt ist.
-- Der Verlauf nutzt die Langzeitstatistik. Sensoren ohne Statistik kommen aus dem normalen Verlauf.
-- Mit `show_kpis`, `show_inverters`, `show_history`, `show_balance`, `show_forecast` und `show_savings` (`false`) lassen sich Bereiche ausblenden.
+#### General and live values
+
+| Option | Meaning |
+|---|---|
+| `title` | Heading (default: "Photovoltaik") |
+| `theme` | `dark` = always dark (default), `auto` = follows Home Assistant |
+| `pv_power` / `pv_max` | Total PV power / maximum in W for the scale (default: 3000). Without `pv_power` the producers are added up |
+| `home_power` | Home consumption (empty = calculated) |
+| `grid_power` / `invert_grid` | Grid power, positive = import / `true` flips the sign |
+| `battery_power` / `invert_battery` | Battery power, positive = discharging / `true` flips the sign, also for the producers |
+| `battery_soc` | Total state of charge (empty = calculated from the producers, weighted by `battery_capacity`) |
+| `autarky` / `self_consumption` | Self-sufficiency in % / self-consumption as power (empty = calculated) |
+| `extras` | Values at the top right: `entity`, `name`, `icon` |
+| `show_kpis`, `show_inverters`, `show_history`, `show_balance`, `show_forecast`, `show_savings` | `false` hides the section |
+
+#### Producers (`inverters`) and consumers (`consumers`)
+
+| Option | Meaning |
+|---|---|
+| `name` / `power` | Name / output power of the inverter |
+| `strings` / `string_max` | List of panel or string powers / maximum of each in W for the bar (default: 500) |
+| `temperature` | Inverter temperature |
+| `battery_soc` / `battery_power` / `battery_temperature` | State of charge, power and temperature of the battery on this inverter |
+| `battery_capacity` | Battery size in kWh |
+| `switch` / `limit` | On/off switch / output limit (`number` or `input_number`) |
+| `consumers` | `entity`, `name`, `icon` – up to six are shown |
+
+#### Daily values, forecast and savings
+
+| Option | Meaning |
+|---|---|
+| `day_pv`, `day_home`, `day_import`, `day_export`, `day_charge`, `day_discharge` | Energy today: yield, consumption, import, export, battery charged and discharged |
+| `month_pv` / `total_pv` | Yield this month / in total |
+| `forecast` | List of daily forecasts, today first (up to 7) |
+| `savings_total` | Total savings. The bars per day and month need long-term statistics for this sensor |
+| `savings_day` / `savings_month` / `savings_rate` / `savings_average` | Savings today / this month / per hour / average per day |
+| `payback` / `payback_days` / `payback_date` | Payback in % / days left / date |
+
+Power may be in W, kW or MW, energy in Wh, kWh or MWh. The 24-hour history uses the statistics; sensors without statistics are read from the normal history.
+
+---
+
+## Deutsch
+
+Eine Karte für die ganze PV-Anlage in Home Assistant: animierter Energiefluss, Kennzahlen, Erzeuger mit Modulen und Speicher,
+24-Stunden-Verlauf, Tagesbilanz, Prognose und Ersparnis. Alles lässt sich im Karteneditor einrichten.
+
+![Tag](images/day.webp)
+
+| Nacht | Helles Design | Handy |
+|---|---|---|
+| ![Nacht](images/night.webp) | ![Helles Design](images/light.webp) | ![Handy](images/mobile.webp) |
+
+Die Bilder zeigen erfundene Beispieldaten.
+
+### Was die Karte zeigt
+
+- **Energiefluss:** Die Sonne wandert mit der Tageszeit über den Himmel, nachts erscheinen Mond und nächster Sonnenaufgang. Jedes Modul oder jeder String auf dem Dach leuchtet je nach Leistung. Die Punkte zeigen, wohin der Strom fließt: Netz, Speicher und bis zu sechs Verbraucher, der Rest steht als „Übriges“ da.
+- **Kennzahlen:** Ertrag gegen Prognose, Autarkie, Eigenverbrauch und heute gespart.
+- **Erzeuger:** Beliebig viele Wechselrichter mit Leistung, Modulen, Temperatur und Speicher. Auf Wunsch mit Schalter und Schieberegler für die Ausgangsgrenze.
+- **Verlauf:** Sonne, Haus und Speicher der letzten 24 Stunden, mit Werten beim Zeigen auf die Kurve.
+- **Tagesbilanz:** Eigener Strom und Netzstrom, Einspeisung, Speicher geladen und entladen, Ertrag im Monat und gesamt.
+- **Prognose:** Bis zu sieben Tage. Der Balken für heute füllt sich mit dem bisherigen Ertrag.
+- **Ersparnis:** Balken nach Tagen oder Monaten, dazu die Amortisation in Prozent, Resttagen und Datum.
+
+Tippen auf einen Wert öffnet die Details. Der Schalter fragt nach: Der erste Tipp zeigt „Ausschalten?“, erst der zweite schaltet.
+
+Eine Datei ohne externe Bibliotheken, dunkel oder passend zum Home-Assistant-Design, auf Deutsch und Englisch. `prefers-reduced-motion` wird beachtet.
+
+### Installation
+
+**Marketplace / HACS:** `https://github.com/pumabaer/ha-pv-flow-card` als benutzerdefiniertes Repository (Typ *Dashboard*) hinzufügen und installieren.
+
+**Manuell:** `dist/pv-flow-card.js` nach `/config/www/` kopieren und als Dashboard-Ressource (`/local/pv-flow-card.js`, *JavaScript-Modul*) eintragen.
+
+Danach die Seite neu laden.
+
+### Konfiguration
+
+Karte *PV Flow Card* im Dashboard hinzufügen und die Entitäten im Editor auswählen. In einer Abschnitte-Ansicht wirkt sie am besten in voller Breite.
+
+![Editor](images/editor.webp)
+
+Jedes Feld ist optional, Bereiche ohne Entitäten bleiben weg. Dasselbe in YAML:
+
+```yaml
+type: custom:pv-flow-card
+title: Photovoltaik
+pv_power: sensor.pv_leistung
+pv_max: 9500
+home_power: sensor.hausverbrauch
+grid_power: sensor.netzleistung            # positiv = Bezug
+battery_power: sensor.batterieleistung     # positiv = entlädt
+inverters:
+  - name: Dach Süd
+    power: sensor.wechselrichter_leistung
+    strings:
+      - sensor.string_1_leistung
+      - sensor.string_2_leistung
+    string_max: 3000
+    temperature: sensor.wechselrichter_temperatur
+    battery_soc: sensor.batterie_ladestand
+    battery_power: sensor.batterieleistung
+    battery_temperature: sensor.batterie_temperatur
+    battery_capacity: 10
+    limit: number.wechselrichter_ausgangsgrenze
+  - name: Balkon
+    power: sensor.balkon_leistung
+    strings: [sensor.balkon_modul_leistung]
+    switch: switch.balkon
+consumers:
+  - entity: sensor.warmepumpe_leistung
+    name: Wärmepumpe
+    icon: mdi:heat-pump
+day_pv: sensor.pv_ertrag_heute
+day_home: sensor.verbrauch_heute
+day_import: sensor.netzbezug_heute
+day_export: sensor.einspeisung_heute
+forecast:
+  - sensor.prognose_heute
+  - sensor.prognose_morgen
+savings_day: sensor.ersparnis_heute
+savings_total: sensor.ersparnis_gesamt
+extras:
+  - entity: sensor.aussentemperatur
+    name: Außen
+    icon: mdi:thermometer
+```
+
+#### Allgemein und Live-Werte
+
+| Option | Bedeutung |
+|---|---|
+| `title` | Überschrift (Standard: „Photovoltaik“) |
+| `theme` | `dark` = immer dunkel (Standard), `auto` = wie Home Assistant |
+| `pv_power` / `pv_max` | PV-Leistung gesamt / Maximum in W für die Skala (Standard: 3000). Ohne `pv_power` werden die Erzeuger addiert |
+| `home_power` | Hausverbrauch (leer = berechnet) |
+| `grid_power` / `invert_grid` | Netzleistung, positiv = Bezug / `true` dreht das Vorzeichen um |
+| `battery_power` / `invert_battery` | Batterieleistung, positiv = entlädt / `true` dreht das Vorzeichen um, auch bei den Erzeugern |
+| `battery_soc` | Ladestand gesamt (leer = aus den Erzeugern berechnet, gewichtet nach `battery_capacity`) |
+| `autarky` / `self_consumption` | Autarkie in % / Eigenverbrauch als Leistung (leer = berechnet) |
+| `extras` | Werte oben rechts: `entity`, `name`, `icon` |
+| `show_kpis`, `show_inverters`, `show_history`, `show_balance`, `show_forecast`, `show_savings` | `false` blendet den Bereich aus |
+
+#### Erzeuger (`inverters`) und Verbraucher (`consumers`)
+
+| Option | Bedeutung |
+|---|---|
+| `name` / `power` | Name / Ausgangsleistung des Wechselrichters |
+| `strings` / `string_max` | Liste der Modul- oder Stringleistungen / Maximum je Eintrag in W für den Balken (Standard: 500) |
+| `temperature` | Temperatur des Wechselrichters |
+| `battery_soc` / `battery_power` / `battery_temperature` | Ladestand, Leistung und Temperatur des Speichers an diesem Wechselrichter |
+| `battery_capacity` | Speichergröße in kWh |
+| `switch` / `limit` | Schalter / Ausgangsgrenze (`number` oder `input_number`) |
+| `consumers` | `entity`, `name`, `icon` – bis zu sechs werden angezeigt |
+
+#### Tageswerte, Prognose und Ersparnis
+
+| Option | Bedeutung |
+|---|---|
+| `day_pv`, `day_home`, `day_import`, `day_export`, `day_charge`, `day_discharge` | Energie heute: Ertrag, Verbrauch, Bezug, Einspeisung, Speicher geladen und entladen |
+| `month_pv` / `total_pv` | Ertrag im Monat / gesamt |
+| `forecast` | Liste der Tagesprognosen, heute zuerst (bis zu 7) |
+| `savings_total` | Ersparnis gesamt. Die Balken nach Tagen und Monaten brauchen für diesen Sensor Langzeitstatistik |
+| `savings_day` / `savings_month` / `savings_rate` / `savings_average` | Ersparnis heute / im Monat / pro Stunde / Schnitt pro Tag |
+| `payback` / `payback_days` / `payback_date` | Amortisation in % / Resttage / Datum |
+
+Leistungen dürfen in W, kW oder MW kommen, Energien in Wh, kWh oder MWh. Der 24-Stunden-Verlauf nutzt die Statistik; Sensoren ohne Statistik kommen aus dem normalen Verlauf.
