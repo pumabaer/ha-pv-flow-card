@@ -2,7 +2,7 @@
  * PV Flow Card – one card for a whole PV system in Home Assistant.
  * No build step, no dependencies. Configure it in the UI editor.
  */
-const VERSION = "2026.12.0";
+const VERSION = "2026.12.1";
 
 /* ------------------------------------------------------------------ i18n */
 const I18N = {
@@ -65,6 +65,9 @@ const morph = (live, next) => {
 };
 
 /* ------------------------------------------------------------------ card */
+/* Default places on the roof: up to three modules in one row, more in two. */
+const grid = (l) => { const nc = Math.ceil(l.length / (l.length > 3 ? 2 : 1)); return l.map((_, i) => [i % nc, Math.floor(i / nc)]); };
+
 class PvFlowCard extends HTMLElement {
   static getConfigElement() { return document.createElement("pv-flow-card-editor"); }
   static getStubConfig() { return { title: "Photovoltaik", theme: "dark" }; }
@@ -99,6 +102,7 @@ class PvFlowCard extends HTMLElement {
       consumers: list(config.consumers).filter(Boolean),
       extras: list(config.extras).filter(Boolean),
       forecast: list(config.forecast).filter(Boolean),
+      roof: list(config.roof).filter((r) => r?.entity),
     };
     this._ids = [...collectEntities(this._config), "sun.sun"];
     this._last = null;
@@ -309,7 +313,7 @@ class PvFlowCard extends HTMLElement {
     const c = this._config, narrow = this._w < 560, sun = this._sun();
     const W = narrow ? 400 : 900, H = 392, cx = W / 2, k = narrow ? 0.78 : 1, gx = narrow ? 54 : 130, bx = W - gx, y = 270;
     const max = +c.pv_max || 3000, load = clamp((m.pv || 0) / max, 0, 1), on = (v) => Math.abs(v || 0) >= 5;
-    const arc = narrow ? 105 : 250, sx = sun.up ? cx - arc * Math.cos(Math.PI * sun.t) : cx + arc * 0.55, sy = sun.up ? 152 - 96 * Math.sin(Math.PI * sun.t) : 76;
+    const arc = narrow ? 105 : 250, sx = sun.up ? cx - (c.invert_sun ? -1 : 1) * arc * Math.cos(Math.PI * sun.t) : cx + arc * 0.55, sy = sun.up ? 152 - 96 * Math.sin(Math.PI * sun.t) : 76;
     const flow = (d, v, col, rev) => {
       if (!on(v)) return `<path d="${d}" class="trk"/><path d="${d}" class="none"/>`;
       const a = Math.abs(v), sp = a > 2000 ? 1 : a > 800 ? 2 : a > 250 ? 3 : 4;
@@ -317,17 +321,22 @@ class PvFlowCard extends HTMLElement {
     };
     // Roof: one panel per module, brightness follows its power.
     const mods = m.inv.flatMap((i) => (i.strings.length ? i.strings.map((s) => ({ v: s.p, max: +i.string_max || 500, id: s.id })) : [{ v: i.p, max: +i.max_power || 800, id: i.power }]));
-    const cells = mods.length ? mods.slice(0, 24) : Array(6).fill({ v: m.pv, max });
-    const rows = cells.length > 3 ? 2 : 1, nc = Math.ceil(cells.length / rows);
     const rt = 172, rb = 240, half = (v) => (66 + 32 * v) * k; // half roof width at height v (0 top, 1 bottom)
     const pt = (u, v) => `${r1(cx + (u * 2 - 1) * half(v))},${r1(rt + (rb - rt) * v)}`;
-    const panels = cells.map((p, i) => {
-      const col = i % nc, row = Math.floor(i / nc), g = 0.012, gv = 0.045;
+    // With a roof plan every module sits at its own x/y (in module sizes), otherwise they fill a grid.
+    const plan = c.roof.map((q) => ({ v: this._power(q.entity), max: 500, ...mods.find((o) => o.id === q.entity), id: q.entity, x: +q.x || 0, y: +q.y || 0 }));
+    const auto = (mods.length ? mods.slice(0, 24) : Array(6).fill({ v: m.pv, max }));
+    const cells = plan.length ? plan : grid(auto).map(([x, y], i) => ({ ...auto[i], x, y }));
+    const x0 = Math.min(...cells.map((q) => q.x)), y0 = Math.min(...cells.map((q) => q.y));
+    const nc = Math.max(...cells.map((q) => q.x)) - x0 + 1, rows = Math.max(...cells.map((q) => q.y)) - y0 + 1;
+    const panels = cells.map((p) => {
+      const col = p.x - x0, row = p.y - y0, g = 0.012, gv = 0.09 / Math.max(2, rows);
       const u0 = 0.05 + (col / nc) * 0.9 + g, u1 = 0.05 + ((col + 1) / nc) * 0.9 - g, v0 = 0.08 + (row / rows) * 0.84 + gv, v1 = 0.08 + ((row + 1) / rows) * 0.84 - gv;
       const f = clamp((p.v || 0) / p.max, 0, 1);
-      return `<g${this._mi(p.id)}><polygon points="${pt(u0, v0)} ${pt(u1, v0)} ${pt(u1, v1)} ${pt(u0, v1)}" class="cell"/><polygon points="${pt(u0, v0)} ${pt(u1, v0)} ${pt(u1, v1)} ${pt(u0, v1)}" class="lit" style="opacity:${f > 0.01 ? r1(0.2 + f * 0.8) : 0}"/></g>`;
+      return `<g${this._mi(p.id)}><polygon points="${pt(u0, v0)} ${pt(u1, v0)} ${pt(u1, v1)} ${pt(u0, v1)}" class="cell"/><polygon points="${pt(u0, v0)} ${pt(u1, v0)} ${pt(u1, v1)} ${pt(u0, v1)}" class="lit" style="opacity:${f > 0.01 ? (0.05 + f * 0.95).toFixed(2) : 0}"/></g>`;
     }).join("");
-    const right = sun.up ? sun.t <= 0.5 : false, lx = right ? sx + 40 : sx - 40, anchor = right ? "start" : "end";
+    const low = sun.up && Math.abs(sx - cx) > arc * 0.5; // low sun: keep the label clear of the ray
+    const right = sun.up && (sx <= cx) !== (low && !narrow), ly = sun.up && !low ? 26 : 4, lx = right ? sx + 40 : sx - 40, anchor = right ? "start" : "end";
     const stars = sun.up ? "" : [[0.08, 40], [0.17, 92], [0.26, 34], [0.36, 78], [0.45, 30], [0.56, 112], [0.79, 38], [0.86, 96], [0.94, 52]].map(([u, v], i) => `<circle cx="${r1(u * W)}" cy="${v}" r="${i % 3 ? 1.1 : 1.7}" class="star" style="animation-delay:${i * 0.4}s"/>`).join("");
     const chg = (m.bat || 0) < 0, soc = m.soc == null ? null : clamp(m.soc, 0, 100);
     const wall = 76 * k, bw = 58, bh = 88, by = y - bh / 2 + 4;
@@ -350,8 +359,8 @@ class PvFlowCard extends HTMLElement {
       <g data-k="${sun.up ? "sun" : "moon"}"${this._mi(c.pv_power)}>${sun.up
         ? `<circle cx="${r1(sx)}" cy="${r1(sy)}" r="${r1(60 + load * 90)}" fill="url(#glow)"/>${on(m.pv) ? flow(`M${r1(sx)} ${r1(sy + 30)} L${cx} ${rt + 22}`, m.pv, "sun") : ""}<circle cx="${r1(sx)}" cy="${r1(sy)}" r="24" fill="var(--sun)"/>`
         : `<path d="M${sx + 8} ${sy - 24} a24 24 0 1 0 16 34 a19 19 0 0 1 -16 -34 Z" fill="var(--moon)"/>`}
-        <text x="${r1(lx)}" y="${r1(sy + (sun.up ? 26 : 4))}" text-anchor="${anchor}" class="big">${this._w2(m.pv, false)}</text>
-        <text x="${r1(lx)}" y="${r1(sy + (sun.up ? 45 : 23))}" text-anchor="${anchor}" class="cap">${sun.up || !sun.rise ? this._t("sun") : this._t("sunrise", this._time(sun.rise))}</text>
+        <text x="${r1(lx)}" y="${r1(sy + ly)}" text-anchor="${anchor}" class="big">${this._w2(m.pv, false)}</text>
+        <text x="${r1(lx)}" y="${r1(sy + ly + 19)}" text-anchor="${anchor}" class="cap">${sun.up || !sun.rise ? this._t("sun") : this._t("sunrise", this._time(sun.rise))}</text>
       </g>
       ${flow(`M${gx + 42} ${y} H${cx - wall - 4}`, m.grid, (m.grid || 0) < 0 ? "exp" : "grid", (m.grid || 0) < 0)}
       ${m.hasBat ? flow(`M${cx + wall + 4} ${y} H${bx - bw / 2 - 8}`, m.bat, "bat", !chg) : ""}
@@ -409,9 +418,10 @@ class PvFlowCard extends HTMLElement {
 
   _inverters(m) {
     const line = (label, pct, col, val, id) => `<div class="ln"${this._mi(id)}><span>${label}</span><div class="bar"><i style="width:${r1(clamp(pct || 0, 0, 100))}%;background:var(--${col})"></i></div><b>${val}</b></div>`;
-    return `<h3>${this._t("producers")}</h3><div class="invs">${m.inv.map((i) => {
+    const names = Object.fromEntries(this._config.roof.filter((q) => q.name).map((q) => [q.entity, esc(q.name)]));
+    return `<h3>${this._t("producers")}</h3><div class="invs${Object.keys(names).length ? " named" : ""}">${m.inv.map((i) => {
       const sw = this._st(i.switch), lim = this._st(i.limit), key = `sw${i.n}`;
-      const strings = i.strings.map((s, j) => line(i.strings.length > 1 ? this._t("string", j + 1) : this._t("string", "").trim(), ((s.p || 0) / (+i.string_max || 500)) * 100, "pvc", this._w2(s.p, false), s.id)).join("");
+      const strings = i.strings.map((s, j) => line(names[s.id] || (i.strings.length > 1 ? this._t("string", j + 1) : this._t("string", "").trim()), ((s.p || 0) / (+i.string_max || 500)) * 100, "pvc", this._w2(s.p, false), s.id)).join("");
       const state = i.bp == null || Math.abs(i.bp) < 5 ? this._t("idle") : `${this._t(i.bp < 0 ? "charging" : "discharging")} ${this._w2(Math.abs(i.bp), false)}`;
       const bat = i.soc == null ? "" : `<div class="ib">${line(this._t("battery"), i.soc, i.soc <= 10 ? "bad" : "bat", `${this._num(i.soc, 0)} %`, i.battery_soc)}<div class="sub"><span${this._mi(i.battery_power)}>${state}</span>${this._temp(i.bt, i.battery_temperature)}</div></div>`;
       const isOn = sw?.state === "on", avail = sw && !["unavailable", "unknown"].includes(sw.state);
@@ -580,7 +590,7 @@ ha-icon{--mdc-icon-size:18px;color:var(--tx2);flex:none;display:inline-flex}
 .inv{display:flex;flex-direction:column;padding:12px 14px;border-radius:14px;background:var(--box);border:1px solid var(--bd);min-width:0}
 .ih{display:flex;justify-content:space-between;align-items:center;font-weight:600}.tmp{display:inline-flex;align-items:center;gap:2px;font-weight:400;font-size:13px;color:var(--tx2)}.tmp ha-icon{--mdc-icon-size:16px}
 .ip{font-size:26px;font-weight:500;letter-spacing:-.02em;margin:2px 0 6px}
-.ln{display:grid;grid-template-columns:62px 1fr 52px;align-items:center;gap:8px;font-size:13px;padding:2px 0}.ln span{color:var(--tx2)}.ln .bar{margin:0}.ln b{text-align:right;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ln{display:grid;grid-template-columns:62px 1fr 52px;align-items:center;gap:8px;font-size:13px;padding:2px 0}.named .ln{grid-template-columns:86px 1fr 52px}.ln span{color:var(--tx2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ln .bar{margin:0}.ln b{text-align:right;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sub{display:flex;justify-content:space-between;color:var(--tx2);font-size:13px;padding-top:2px}
 .ctl{display:flex;gap:6px;margin-top:auto;padding-top:10px;flex-wrap:wrap}
 button{font:inherit;color:var(--tx);background:none;border:0;cursor:pointer}
@@ -601,14 +611,14 @@ button{font:inherit;color:var(--tx);background:none;border:0;cursor:pointer}
 .pay{margin-top:14px}.pay>div:first-child{display:flex;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;font-size:13px;color:var(--tx2)}.pay b{color:var(--tx)}.pay .bar{height:8px;border-radius:4px}
 .seg{display:flex;border:1px solid var(--line);border-radius:99px;padding:2px}.seg button{padding:4px 12px;border-radius:99px;font-size:13px;color:var(--tx2)}.seg [aria-pressed=true]{background:var(--trk);color:var(--tx)}
 .empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:40px 16px;text-align:center;color:var(--tx2)}.empty b{color:var(--tx);font-size:18px}.empty ha-icon{--mdc-icon-size:44px;color:var(--sun)}
-.narrow{padding:14px}.narrow .kpis,.narrow .invs{grid-template-columns:1fr 1fr}.narrow .kpi{padding:10px 12px}.narrow .kpi>b{font-size:24px}.narrow .inv{padding:10px}.narrow .ln{grid-template-columns:1fr auto}.narrow .ln .bar{grid-column:1/-1;grid-row:2}.narrow .pill{padding:0 9px 0 6px;font-size:12px}
+.narrow{padding:14px}.narrow .kpis,.narrow .invs{grid-template-columns:1fr 1fr}.narrow .kpi{padding:10px 12px}.narrow .kpi>b{font-size:24px}.narrow .inv{padding:10px}.narrow .invs .ln{grid-template-columns:1fr auto}.narrow .ln .bar{grid-column:1/-1;grid-row:2}.narrow .pill{padding:0 9px 0 6px;font-size:12px}
 @media (prefers-reduced-motion:reduce){.fl,.star{animation:none}.fl{stroke-dasharray:none;opacity:.8}.bar i,.bt i,.lit{transition:none}}
 `;
 
 /* ---------------------------------------------------------------- editor */
 const E = {
   de: {
-    general: "Allgemein", live: "Live-Werte", inverters: "Erzeuger", consumers: "Verbraucher", day: "Tageswerte und Ertrag", forecast: "Prognose", savings: "Ersparnis", extras: "Zusatzwerte oben rechts",
+    general: "Allgemein", live: "Live-Werte", inverters: "Erzeuger", consumers: "Verbraucher", roof: "Dachplan", roof_help: "Ohne Einträge verteilt die Karte die Module selbst. Mit Einträgen sitzt jedes Modul an seinem Platz: Spalte von links, Zeile von oben, gemessen in Modulgrößen. Zwischenwerte wie 0,5 sind erlaubt.", roof_fill: "Module aus Erzeugern übernehmen", x: "Spalte (0 = links)", y: "Zeile (0 = oben)", invert_sun: "Sonne läuft von rechts nach links (Dach von Süden gesehen)", day: "Tageswerte und Ertrag", forecast: "Prognose", savings: "Ersparnis", extras: "Zusatzwerte oben rechts",
     title: "Titel", theme: "Aussehen", theme_dark: "Immer dunkel", theme_auto: "Wie Home Assistant (hell/dunkel)", show_kpis: "Kennzahlen", show_inverters: "Erzeuger", show_history: "Verlauf 24 h", show_balance: "Tagesbilanz", show_forecast: "Prognose", show_savings: "Ersparnis",
     pv_power: "PV-Leistung gesamt", pv_max: "Maximale PV-Leistung (W)", home_power: "Hausverbrauch", grid_power: "Netzleistung (positiv = Bezug)", invert_grid: "Netz-Vorzeichen umdrehen", battery_power: "Batterieleistung gesamt (positiv = entlädt)", invert_battery: "Batterie-Vorzeichen umdrehen", battery_soc: "Ladestand gesamt (leer = aus Erzeugern berechnet)", autarky: "Autarkie (leer = berechnet)", self_consumption: "Eigenverbrauch (leer = berechnet)",
     name: "Name", power: "Ausgangsleistung", temperature: "Temperatur Wechselrichter", strings: "Module / Strings", string_max: "Max. Leistung je Modul (W)", soc: "Batterie Ladestand", b_power: "Batterie Leistung", b_temp: "Batterie Temperatur", battery_capacity: "Batteriegröße (kWh)", switch: "Schalter", limit: "Ausgangsgrenze (Zahl)", entity: "Entität", icon: "Symbol",
@@ -617,7 +627,7 @@ const E = {
     add: "Hinzufügen", remove: "Entfernen", up: "Nach oben", new: "Neu",
   },
   en: {
-    general: "General", live: "Live values", inverters: "Producers", consumers: "Consumers", day: "Daily values and yield", forecast: "Forecast", savings: "Savings", extras: "Extra values top right",
+    general: "General", live: "Live values", inverters: "Producers", consumers: "Consumers", roof: "Roof plan", roof_help: "Without entries the card arranges the modules itself. With entries every module sits in its place: column from the left, row from the top, measured in module sizes. Values in between such as 0.5 are fine.", roof_fill: "Take modules from producers", x: "Column (0 = left)", y: "Row (0 = top)", invert_sun: "Sun moves from right to left (roof seen from the south)", day: "Daily values and yield", forecast: "Forecast", savings: "Savings", extras: "Extra values top right",
     title: "Title", theme: "Appearance", theme_dark: "Always dark", theme_auto: "Follow Home Assistant", show_kpis: "Key figures", show_inverters: "Producers", show_history: "24 h history", show_balance: "Daily balance", show_forecast: "Forecast", show_savings: "Savings",
     pv_power: "Total PV power", pv_max: "Maximum PV power (W)", home_power: "Home consumption", grid_power: "Grid power (positive = import)", invert_grid: "Invert grid sign", battery_power: "Total battery power (positive = discharging)", invert_battery: "Invert battery sign", battery_soc: "Total state of charge (empty = computed from producers)", autarky: "Self-sufficiency (empty = computed)", self_consumption: "Self-consumption (empty = computed)",
     name: "Name", power: "Output power", temperature: "Inverter temperature", strings: "Panels / strings", string_max: "Max. power per panel (W)", soc: "Battery state of charge", b_power: "Battery power", b_temp: "Battery temperature", battery_capacity: "Battery size (kWh)", switch: "Switch", limit: "Output limit (number)", entity: "Entity", icon: "Icon",
@@ -650,6 +660,7 @@ class PvFlowCardEditor extends HTMLElement {
     return [
       { key: "general", icon: "mdi:cog", schema: [
         pair({ name: "title", selector: { text: {} } }, { name: "theme", default: "dark", selector: { select: { mode: "dropdown", options: [{ value: "dark", label: this._l("theme_dark") }, { value: "auto", label: this._l("theme_auto") }] } } }),
+        { name: "invert_sun", selector: { boolean: {} } },
         pair(...SHOW.map((s) => bool(`show_${s}`))),
       ] },
       { key: "live", icon: "mdi:flash", schema: [sensor("pv_power", "power"), watt("pv_max"), sensor("home_power", "power"), sensor("grid_power", "power"), { name: "invert_grid", selector: { boolean: {} } }, sensor("battery_power", "power"), { name: "invert_battery", selector: { boolean: {} } }, sensor("battery_soc"), sensor("autarky"), sensor("self_consumption", "power")] },
@@ -659,6 +670,7 @@ class PvFlowCardEditor extends HTMLElement {
         sensor("battery_soc"), sensor("battery_power", "power"), sensor("battery_temperature", "temperature"), { name: "battery_capacity", selector: { number: { min: 0, max: 1000, step: 0.01, mode: "box", unit_of_measurement: "kWh" } } },
         { name: "switch", selector: { entity: { filter: [{ domain: ["switch", "input_boolean"] }] } } }, { name: "limit", selector: { entity: { filter: [{ domain: ["number", "input_number"] }] } } },
       ] },
+      { key: "roof", icon: "mdi:view-grid-plus-outline", list: true, title: (i) => i.name || this._hass.states[i.entity]?.attributes?.friendly_name || i.entity, schema: [sensor("entity", "power"), { name: "name", selector: { text: {} } }, pair(...["x", "y"].map((name) => ({ name, selector: { number: { min: 0, max: 50, step: 0.05, mode: "box" } } })))] },
       { key: "consumers", icon: "mdi:power-plug", list: true, title: (i) => i.name || i.entity, schema: [sensor("entity", "power"), pair({ name: "name", selector: { text: {} } }, { name: "icon", selector: { icon: {} } })] },
       { key: "day", icon: "mdi:calendar-today", schema: ["day_pv", "day_home", "day_import", "day_export", "day_charge", "day_discharge", "month_pv", "total_pv"].map((n) => sensor(n)) },
       { key: "forecast", icon: "mdi:weather-partly-cloudy", schema: [{ name: "forecast", selector: { entity: { multiple: true, reorder: true, filter: [{ domain: "sensor" }] } } }] },
@@ -694,7 +706,7 @@ class PvFlowCardEditor extends HTMLElement {
     root.innerHTML = `<style>
       :host{display:flex;flex-direction:column;gap:8px}ha-expansion-panel{--expansion-panel-summary-padding:0 12px;--expansion-panel-content-padding:0 12px;border-radius:12px}
       ha-icon{color:var(--secondary-text-color)}ha-expansion-panel>:last-child{margin-bottom:12px}.item{margin-top:8px}.row{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
-      button{font:inherit;font-weight:500;color:var(--primary-color);background:none;border:1px solid var(--divider-color);border-radius:99px;min-height:36px;padding:0 14px;cursor:pointer}button.del{color:var(--error-color)}.add{margin-top:12px}</style>`;
+      button{font:inherit;font-weight:500;color:var(--primary-color);background:none;border:1px solid var(--divider-color);border-radius:99px;min-height:36px;padding:0 14px;cursor:pointer}button.del{color:var(--error-color)}.add{margin-top:12px}.fill{margin-right:8px}p{margin:4px 0 0;color:var(--secondary-text-color);font-size:14px;line-height:1.4}</style>`;
     const panel = (key, title, icon) => {
       const p = document.createElement("ha-expansion-panel");
       p.outlined = true; p.header = title; p.expanded = this._openPanels.has(key);
@@ -712,6 +724,11 @@ class PvFlowCardEditor extends HTMLElement {
       } else {
         const items = () => (this._config[s.key] || []).map((i) => (typeof i === "string" ? { entity: i } : i));
         const set = (l) => { this._emit({ ...this._config, [s.key]: l }); this._draw(true); };
+        if (s.key === "roof") {
+          const h = document.createElement("p"); h.textContent = this._l("roof_help"); p.append(h);
+          const ids = (this._config.inverters || []).flatMap((i) => (i.strings?.length ? i.strings : [i.power])).filter(Boolean);
+          if (!items().length && ids.length) p.append(button(this._l("roof_fill"), "fill", () => set(grid(ids).map(([x, y], i) => ({ entity: ids[i], x, y })))));
+        }
         items().forEach((item, n) => {
           const name = (i) => (s.title(i) || `${this._l("new")} ${n + 1}`);
           const q = panel(`${s.key}.${n}`, name(item)); q.className = "item";

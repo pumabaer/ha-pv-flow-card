@@ -118,6 +118,28 @@ extras:
 | `switch` / `limit` | On/off switch / output limit (`number` or `input_number`) |
 | `consumers` | `entity`, `name`, `icon` – up to six are shown |
 
+#### Roof plan (`roof`, optional)
+
+Without a roof plan the card arranges the modules by itself. With a plan every module sits where it really is, so you can watch shade move across the roof.
+In the editor, "Take modules from producers" fills in the list; then only adjust the places.
+
+```yaml
+roof:
+  - {entity: sensor.string_1_power, name: top left, x: 0, y: 0}
+  - {entity: sensor.string_2_power, name: bottom left, x: 0, y: 1}
+  - {entity: sensor.balcony_panel_power, name: right, x: 2.5, y: 0.5}
+invert_sun: true
+```
+
+| Option | Meaning |
+|---|---|
+| `entity` | Power of the module or string, usually one from `strings`. Its `string_max` then also applies here |
+| `name` | Shown in the producer instead of "Panel 1" (optional) |
+| `x` / `y` | Column from the left / row from the top in module sizes, starting at 0. Values in between are fine |
+| `invert_sun` | `true` = the sun moves from right to left. Fits a south-facing roof seen from the garden, where west is on the left. Set next to `roof`, not inside it |
+
+Only modules listed in the plan are drawn on the roof.
+
 #### Daily values, forecast and savings
 
 | Option | Meaning |
@@ -246,6 +268,28 @@ extras:
 | `battery_capacity` | Speichergröße in kWh |
 | `switch` / `limit` | Schalter / Ausgangsgrenze (`number` oder `input_number`) |
 | `consumers` | `entity`, `name`, `icon` – bis zu sechs werden angezeigt |
+
+#### Dachplan (`roof`, optional)
+
+Ohne Dachplan verteilt die Karte die Module selbst. Mit Dachplan sitzt jedes Modul an seinem echten Platz, so sieht man den Schatten über das Dach wandern.
+Im Editor füllt „Module aus Erzeugern übernehmen“ die Liste, danach nur noch die Plätze anpassen.
+
+```yaml
+roof:
+  - {entity: sensor.string_1_leistung, name: oben links, x: 0, y: 0}
+  - {entity: sensor.string_2_leistung, name: unten links, x: 0, y: 1}
+  - {entity: sensor.balkon_modul_leistung, name: rechts, x: 2.5, y: 0.5}
+invert_sun: true
+```
+
+| Option | Bedeutung |
+|---|---|
+| `entity` | Leistung des Moduls oder Strings, normalerweise eine aus `strings`. Deren `string_max` gilt dann auch hier |
+| `name` | Steht beim Erzeuger statt „Modul 1“ (optional) |
+| `x` / `y` | Spalte von links / Zeile von oben in Modulgrößen, beginnend bei 0. Zwischenwerte sind erlaubt |
+| `invert_sun` | `true` = die Sonne läuft von rechts nach links. Passt zu einem Süddach vom Garten aus gesehen, dort ist links Westen. Steht neben `roof`, nicht darin |
+
+Auf dem Dach erscheinen nur die Module aus dem Plan.
 
 #### Tageswerte, Prognose und Ersparnis
 
