@@ -2,7 +2,7 @@
  * PV Flow Card – one card for a whole PV system in Home Assistant.
  * No build step, no dependencies. Configure it in the UI editor.
  */
-const VERSION = "2026.12.1";
+const VERSION = "2026.12.2";
 
 /* ------------------------------------------------------------------ i18n */
 const I18N = {
@@ -67,6 +67,8 @@ const morph = (live, next) => {
 /* ------------------------------------------------------------------ card */
 /* Default places on the roof: up to three modules in one row, more in two. */
 const grid = (l) => { const nc = Math.ceil(l.length / (l.length > 3 ? 2 : 1)); return l.map((_, i) => [i % nc, Math.floor(i / nc)]); };
+
+const MAX_CONSUMERS = 10;
 
 /* Field of a module in the roof plan: whole columns and rows from 0. */
 const place = (q) => ({ x: Math.max(0, Math.round(+q.x || 0)), y: Math.max(0, Math.round(+q.y || 0)) });
@@ -394,8 +396,9 @@ class PvFlowCard extends HTMLElement {
     return `<div class="scene">${svg}${row}</div>`;
   }
 
+  /* The three largest consumers right now, highest first; everything else is part of the last tile. */
   _consumers(m) {
-    const list = this._config.consumers.filter((x) => x.entity).slice(0, 6).map((x) => ({ id: x.entity, p: this._power(x.entity), icon: x.icon || this._st(x.entity)?.attributes?.icon || "mdi:power-plug", name: this._name(x.entity, x.name) }));
+    const list = this._config.consumers.filter((x) => x.entity).slice(0, MAX_CONSUMERS).map((x) => ({ id: x.entity, p: this._power(x.entity), icon: x.icon || this._st(x.entity)?.attributes?.icon || "mdi:power-plug", name: this._name(x.entity, x.name) })).sort((a, b) => (b.p ?? -1) - (a.p ?? -1)).slice(0, 3);
     if (list.length && m.home != null) list.push({ p: Math.max(0, m.home - list.reduce((a, x) => a + (x.p || 0), 0)), icon: "mdi:dots-horizontal", name: this._t("rest") });
     return list;
   }
@@ -620,7 +623,7 @@ button{font:inherit;color:var(--tx);background:none;border:0;cursor:pointer}
 /* ---------------------------------------------------------------- editor */
 const E = {
   de: {
-    general: "Allgemein", live: "Live-Werte", inverters: "Erzeuger", consumers: "Verbraucher", roof: "Dachplan", roof_help: "Bau das Dach als Raster nach: Feld antippen und ein Modul zuweisen. Felder ohne Modul bleiben auf der Karte leer. Ist gar kein Modul zugewiesen, verteilt die Karte sie selbst.", roof_fill: "Module aus Erzeugern übernehmen", roof_columns: "Felder nebeneinander", roof_rows: "Reihen übereinander", roof_empty: "leer", roof_clear: "Feld leeren", roof_pos: "Reihe {y}, Feld {x}", m_left: "Nach links", m_right: "Nach rechts", m_up: "Nach oben", m_down: "Nach unten", roof_entity: "Modul (leer = Leerfeld)", invert_sun: "Sonne läuft von rechts nach links (Dach von Süden gesehen)", day: "Tageswerte und Ertrag", forecast: "Prognose", savings: "Ersparnis", extras: "Zusatzwerte oben rechts",
+    general: "Allgemein", live: "Live-Werte", inverters: "Erzeuger", consumers: "Verbraucher", consumers_help: "Bis zu 10 Verbraucher. Die Karte zeigt immer die drei mit der höchsten Leistung, der größte steht links. Alles andere steckt in „Übriges“.", roof: "Dachplan", roof_help: "Bau das Dach als Raster nach: Feld antippen und ein Modul zuweisen. Felder ohne Modul bleiben auf der Karte leer. Ist gar kein Modul zugewiesen, verteilt die Karte sie selbst.", roof_fill: "Module aus Erzeugern übernehmen", roof_columns: "Felder nebeneinander", roof_rows: "Reihen übereinander", roof_empty: "leer", roof_clear: "Feld leeren", roof_pos: "Reihe {y}, Feld {x}", m_left: "Nach links", m_right: "Nach rechts", m_up: "Nach oben", m_down: "Nach unten", roof_entity: "Modul (leer = Leerfeld)", invert_sun: "Sonne läuft von rechts nach links (Dach von Süden gesehen)", day: "Tageswerte und Ertrag", forecast: "Prognose", savings: "Ersparnis", extras: "Zusatzwerte oben rechts",
     title: "Titel", theme: "Aussehen", theme_dark: "Immer dunkel", theme_auto: "Wie Home Assistant (hell/dunkel)", show_kpis: "Kennzahlen", show_inverters: "Erzeuger", show_history: "Verlauf 24 h", show_balance: "Tagesbilanz", show_forecast: "Prognose", show_savings: "Ersparnis",
     pv_power: "PV-Leistung gesamt", pv_max: "Maximale PV-Leistung (W)", home_power: "Hausverbrauch", grid_power: "Netzleistung (positiv = Bezug)", invert_grid: "Netz-Vorzeichen umdrehen", battery_power: "Batterieleistung gesamt (positiv = entlädt)", invert_battery: "Batterie-Vorzeichen umdrehen", battery_soc: "Ladestand gesamt (leer = aus Erzeugern berechnet)", autarky: "Autarkie (leer = berechnet)", self_consumption: "Eigenverbrauch (leer = berechnet)",
     name: "Name", power: "Ausgangsleistung", temperature: "Temperatur Wechselrichter", strings: "Module / Strings", string_max: "Max. Leistung je Modul (W)", soc: "Batterie Ladestand", b_power: "Batterie Leistung", b_temp: "Batterie Temperatur", battery_capacity: "Batteriegröße (kWh)", switch: "Schalter", limit: "Ausgangsgrenze (Zahl)", entity: "Entität", icon: "Symbol",
@@ -629,7 +632,7 @@ const E = {
     add: "Hinzufügen", remove: "Entfernen", up: "Nach oben", new: "Neu",
   },
   en: {
-    general: "General", live: "Live values", inverters: "Producers", consumers: "Consumers", roof: "Roof plan", roof_help: "Rebuild your roof as a grid: tap a field and assign a module. Fields without a module stay empty on the card. If no module is assigned at all, the card arranges them itself.", roof_fill: "Take modules from producers", roof_columns: "Fields side by side", roof_rows: "Rows", roof_empty: "empty", roof_clear: "Clear field", roof_pos: "Row {y}, field {x}", m_left: "Move left", m_right: "Move right", m_up: "Move up", m_down: "Move down", roof_entity: "Module (empty = empty field)", invert_sun: "Sun moves from right to left (roof seen from the south)", day: "Daily values and yield", forecast: "Forecast", savings: "Savings", extras: "Extra values top right",
+    general: "General", live: "Live values", inverters: "Producers", consumers: "Consumers", consumers_help: "Up to 10 consumers. The card always shows the three with the highest power, the largest on the left. Everything else is part of \"Other\".", roof: "Roof plan", roof_help: "Rebuild your roof as a grid: tap a field and assign a module. Fields without a module stay empty on the card. If no module is assigned at all, the card arranges them itself.", roof_fill: "Take modules from producers", roof_columns: "Fields side by side", roof_rows: "Rows", roof_empty: "empty", roof_clear: "Clear field", roof_pos: "Row {y}, field {x}", m_left: "Move left", m_right: "Move right", m_up: "Move up", m_down: "Move down", roof_entity: "Module (empty = empty field)", invert_sun: "Sun moves from right to left (roof seen from the south)", day: "Daily values and yield", forecast: "Forecast", savings: "Savings", extras: "Extra values top right",
     title: "Title", theme: "Appearance", theme_dark: "Always dark", theme_auto: "Follow Home Assistant", show_kpis: "Key figures", show_inverters: "Producers", show_history: "24 h history", show_balance: "Daily balance", show_forecast: "Forecast", show_savings: "Savings",
     pv_power: "Total PV power", pv_max: "Maximum PV power (W)", home_power: "Home consumption", grid_power: "Grid power (positive = import)", invert_grid: "Invert grid sign", battery_power: "Total battery power (positive = discharging)", invert_battery: "Invert battery sign", battery_soc: "Total state of charge (empty = computed from producers)", autarky: "Self-sufficiency (empty = computed)", self_consumption: "Self-consumption (empty = computed)",
     name: "Name", power: "Output power", temperature: "Inverter temperature", strings: "Panels / strings", string_max: "Max. power per panel (W)", soc: "Battery state of charge", b_power: "Battery power", b_temp: "Battery temperature", battery_capacity: "Battery size (kWh)", switch: "Switch", limit: "Output limit (number)", entity: "Entity", icon: "Icon",
@@ -673,7 +676,7 @@ class PvFlowCardEditor extends HTMLElement {
         { name: "switch", selector: { entity: { filter: [{ domain: ["switch", "input_boolean"] }] } } }, { name: "limit", selector: { entity: { filter: [{ domain: ["number", "input_number"] }] } } },
       ] },
       { key: "roof", icon: "mdi:view-grid-plus-outline", roof: true },
-      { key: "consumers", icon: "mdi:power-plug", list: true, title: (i) => i.name || i.entity, schema: [sensor("entity", "power"), pair({ name: "name", selector: { text: {} } }, { name: "icon", selector: { icon: {} } })] },
+      { key: "consumers", icon: "mdi:power-plug", list: true, max: MAX_CONSUMERS, help: "consumers_help", title: (i) => i.name || i.entity, schema: [sensor("entity", "power"), pair({ name: "name", selector: { text: {} } }, { name: "icon", selector: { icon: {} } })] },
       { key: "day", icon: "mdi:calendar-today", schema: ["day_pv", "day_home", "day_import", "day_export", "day_charge", "day_discharge", "month_pv", "total_pv"].map((n) => sensor(n)) },
       { key: "forecast", icon: "mdi:weather-partly-cloudy", schema: [{ name: "forecast", selector: { entity: { multiple: true, reorder: true, filter: [{ domain: "sensor" }] } } }] },
       { key: "savings", icon: "mdi:piggy-bank", schema: ["savings_total", "savings_day", "savings_month", "savings_rate", "savings_average", "payback", "payback_days", "payback_date"].map((n) => sensor(n)) },
@@ -729,17 +732,18 @@ class PvFlowCardEditor extends HTMLElement {
       } else {
         const items = () => (this._config[s.key] || []).map((i) => (typeof i === "string" ? { entity: i } : i));
         const set = (l) => { this._emit({ ...this._config, [s.key]: l }); this._draw(true); };
+        if (s.help) { const h = document.createElement("p"); h.textContent = this._l(s.help); p.append(h); }
         items().forEach((item, n) => {
           const name = (i) => (s.title(i) || `${this._l("new")} ${n + 1}`);
           const q = panel(`${s.key}.${n}`, name(item)); q.className = "item";
           const f = this._form(s.schema, item, (v) => { const l = items(); l[n] = Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined && x !== "" && x !== null)); this._emit({ ...this._config, [s.key]: l }); q.header = name(l[n]); }, s.key === "inverters");
           this._bind.push(() => { const i = items()[n]; if (i) { f.data = i; q.header = name(i); } });
           const row = document.createElement("div"); row.className = "row";
-          if (n) row.append(button(this._l("up"), "", () => { const l = items(); [l[n - 1], l[n]] = [l[n], l[n - 1]]; set(l); }));
+          if (n && !s.max) row.append(button(this._l("up"), "", () => { const l = items(); [l[n - 1], l[n]] = [l[n], l[n - 1]]; set(l); }));
           row.append(button(this._l("remove"), "del", () => set(items().filter((_, j) => j !== n))));
           q.append(f, row); p.append(q);
         });
-        p.append(button(`+ ${this._l("add")}`, "add", () => { this._openPanels.add(`${s.key}.${items().length}`); set([...items(), {}]); }));
+        if (items().length < (s.max || Infinity)) p.append(button(`+ ${this._l("add")}`, "add", () => { this._openPanels.add(`${s.key}.${items().length}`); set([...items(), {}]); }));
       }
       root.append(p);
     }

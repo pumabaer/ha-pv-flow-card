@@ -19,7 +19,7 @@ The pictures show made-up demo data.
 
 ### What the card shows
 
-- **Energy flow:** The sun moves across the sky with the time of day, at night the moon and the next sunrise appear. Every panel or string on the roof lights up according to its power. The dots show where the power is flowing: grid, battery and up to six consumers, the rest is shown as "Other".
+- **Energy flow:** The sun moves across the sky with the time of day, at night the moon and the next sunrise appear. Every panel or string on the roof lights up according to its power. The dots show where the power is flowing: grid, battery and the three largest consumers out of up to ten, the rest is shown as "Other".
 - **Key figures:** Yield compared to the forecast, self-sufficiency, self-consumption and today's savings.
 - **Producers:** Any number of inverters with output, panels, temperature and battery. Optionally with an on/off switch and a slider for the output limit.
 - **History:** Solar, home and battery over the last 24 hours, with values when you point at it.
@@ -116,7 +116,7 @@ extras:
 | `battery_soc` / `battery_power` / `battery_temperature` | State of charge, power and temperature of the battery on this inverter |
 | `battery_capacity` | Battery size in kWh |
 | `switch` / `limit` | On/off switch / output limit (`number` or `input_number`) |
-| `consumers` | `entity`, `name`, `icon` – up to six are shown |
+| `consumers` | `entity`, `name`, `icon` – up to ten. The card shows the three with the highest power, the largest first, and next to them "Other": the house consumption minus these three |
 
 #### Roof plan (`roof`, optional)
 
@@ -173,7 +173,7 @@ Die Bilder zeigen erfundene Beispieldaten.
 
 ### Was die Karte zeigt
 
-- **Energiefluss:** Die Sonne wandert mit der Tageszeit über den Himmel, nachts erscheinen Mond und nächster Sonnenaufgang. Jedes Modul oder jeder String auf dem Dach leuchtet je nach Leistung. Die Punkte zeigen, wohin der Strom fließt: Netz, Speicher und bis zu sechs Verbraucher, der Rest steht als „Übriges“ da.
+- **Energiefluss:** Die Sonne wandert mit der Tageszeit über den Himmel, nachts erscheinen Mond und nächster Sonnenaufgang. Jedes Modul oder jeder String auf dem Dach leuchtet je nach Leistung. Die Punkte zeigen, wohin der Strom fließt: Netz, Speicher und die drei größten von bis zu zehn Verbrauchern, der Rest steht als „Übriges“ da.
 - **Kennzahlen:** Ertrag gegen Prognose, Autarkie, Eigenverbrauch und heute gespart.
 - **Erzeuger:** Beliebig viele Wechselrichter mit Leistung, Modulen, Temperatur und Speicher. Auf Wunsch mit Schalter und Schieberegler für die Ausgangsgrenze.
 - **Verlauf:** Sonne, Haus und Speicher der letzten 24 Stunden, mit Werten beim Zeigen auf die Kurve.
@@ -270,7 +270,7 @@ extras:
 | `battery_soc` / `battery_power` / `battery_temperature` | Ladestand, Leistung und Temperatur des Speichers an diesem Wechselrichter |
 | `battery_capacity` | Speichergröße in kWh |
 | `switch` / `limit` | Schalter / Ausgangsgrenze (`number` oder `input_number`) |
-| `consumers` | `entity`, `name`, `icon` – bis zu sechs werden angezeigt |
+| `consumers` | `entity`, `name`, `icon` – bis zu zehn. Die Karte zeigt die drei mit der höchsten Leistung, den größten zuerst, und daneben „Übriges“: den Hausverbrauch ohne diese drei |
 
 #### Dachplan (`roof`, optional)
 
