@@ -68,6 +68,9 @@ const morph = (live, next) => {
 /* Default places on the roof: up to three modules in one row, more in two. */
 const grid = (l) => { const nc = Math.ceil(l.length / (l.length > 3 ? 2 : 1)); return l.map((_, i) => [i % nc, Math.floor(i / nc)]); };
 
+/* Field of a module in the roof plan: whole columns and rows from 0. */
+const place = (q) => ({ x: Math.max(0, Math.round(+q.x || 0)), y: Math.max(0, Math.round(+q.y || 0)) });
+
 class PvFlowCard extends HTMLElement {
   static getConfigElement() { return document.createElement("pv-flow-card-editor"); }
   static getStubConfig() { return { title: "Photovoltaik", theme: "dark" }; }
@@ -323,14 +326,13 @@ class PvFlowCard extends HTMLElement {
     const mods = m.inv.flatMap((i) => (i.strings.length ? i.strings.map((s) => ({ v: s.p, max: +i.string_max || 500, id: s.id })) : [{ v: i.p, max: +i.max_power || 800, id: i.power }]));
     const rt = 172, rb = 240, half = (v) => (66 + 32 * v) * k; // half roof width at height v (0 top, 1 bottom)
     const pt = (u, v) => `${r1(cx + (u * 2 - 1) * half(v))},${r1(rt + (rb - rt) * v)}`;
-    // With a roof plan every module sits at its own x/y (in module sizes), otherwise they fill a grid.
-    const plan = c.roof.map((q) => ({ v: this._power(q.entity), max: 500, ...mods.find((o) => o.id === q.entity), id: q.entity, x: +q.x || 0, y: +q.y || 0 }));
+    // With a roof plan every module sits in its own field (column x, row y) and all other fields stay empty.
+    const plan = c.roof.map((q) => ({ v: this._power(q.entity), max: 500, ...mods.find((o) => o.id === q.entity), id: q.entity, ...place(q) }));
     const auto = (mods.length ? mods.slice(0, 24) : Array(6).fill({ v: m.pv, max }));
     const cells = plan.length ? plan : grid(auto).map(([x, y], i) => ({ ...auto[i], x, y }));
-    const x0 = Math.min(...cells.map((q) => q.x)), y0 = Math.min(...cells.map((q) => q.y));
-    const nc = Math.max(...cells.map((q) => q.x)) - x0 + 1, rows = Math.max(...cells.map((q) => q.y)) - y0 + 1;
+    const nc = Math.max(...cells.map((q) => q.x + 1), plan.length ? +c.roof_columns || 0 : 0), rows = Math.max(...cells.map((q) => q.y + 1), plan.length ? +c.roof_rows || 0 : 0);
     const panels = cells.map((p) => {
-      const col = p.x - x0, row = p.y - y0, g = 0.012, gv = 0.09 / Math.max(2, rows);
+      const col = p.x, row = p.y, g = 0.012, gv = 0.09 / Math.max(2, rows);
       const u0 = 0.05 + (col / nc) * 0.9 + g, u1 = 0.05 + ((col + 1) / nc) * 0.9 - g, v0 = 0.08 + (row / rows) * 0.84 + gv, v1 = 0.08 + ((row + 1) / rows) * 0.84 - gv;
       const f = clamp((p.v || 0) / p.max, 0, 1);
       return `<g${this._mi(p.id)}><polygon points="${pt(u0, v0)} ${pt(u1, v0)} ${pt(u1, v1)} ${pt(u0, v1)}" class="cell"/><polygon points="${pt(u0, v0)} ${pt(u1, v0)} ${pt(u1, v1)} ${pt(u0, v1)}" class="lit" style="opacity:${f > 0.01 ? (0.05 + f * 0.95).toFixed(2) : 0}"/></g>`;
@@ -618,7 +620,7 @@ button{font:inherit;color:var(--tx);background:none;border:0;cursor:pointer}
 /* ---------------------------------------------------------------- editor */
 const E = {
   de: {
-    general: "Allgemein", live: "Live-Werte", inverters: "Erzeuger", consumers: "Verbraucher", roof: "Dachplan", roof_help: "Ohne Einträge verteilt die Karte die Module selbst. Mit Einträgen sitzt jedes Modul an seinem Platz: Spalte von links, Zeile von oben, gemessen in Modulgrößen. Zwischenwerte wie 0,5 sind erlaubt.", roof_fill: "Module aus Erzeugern übernehmen", x: "Spalte (0 = links)", y: "Zeile (0 = oben)", invert_sun: "Sonne läuft von rechts nach links (Dach von Süden gesehen)", day: "Tageswerte und Ertrag", forecast: "Prognose", savings: "Ersparnis", extras: "Zusatzwerte oben rechts",
+    general: "Allgemein", live: "Live-Werte", inverters: "Erzeuger", consumers: "Verbraucher", roof: "Dachplan", roof_help: "Bau das Dach als Raster nach: Feld antippen und ein Modul zuweisen. Felder ohne Modul bleiben auf der Karte leer. Ist gar kein Modul zugewiesen, verteilt die Karte sie selbst.", roof_fill: "Module aus Erzeugern übernehmen", roof_columns: "Felder nebeneinander", roof_rows: "Reihen übereinander", roof_empty: "leer", roof_clear: "Feld leeren", roof_pos: "Reihe {y}, Feld {x}", m_left: "Nach links", m_right: "Nach rechts", m_up: "Nach oben", m_down: "Nach unten", roof_entity: "Modul (leer = Leerfeld)", invert_sun: "Sonne läuft von rechts nach links (Dach von Süden gesehen)", day: "Tageswerte und Ertrag", forecast: "Prognose", savings: "Ersparnis", extras: "Zusatzwerte oben rechts",
     title: "Titel", theme: "Aussehen", theme_dark: "Immer dunkel", theme_auto: "Wie Home Assistant (hell/dunkel)", show_kpis: "Kennzahlen", show_inverters: "Erzeuger", show_history: "Verlauf 24 h", show_balance: "Tagesbilanz", show_forecast: "Prognose", show_savings: "Ersparnis",
     pv_power: "PV-Leistung gesamt", pv_max: "Maximale PV-Leistung (W)", home_power: "Hausverbrauch", grid_power: "Netzleistung (positiv = Bezug)", invert_grid: "Netz-Vorzeichen umdrehen", battery_power: "Batterieleistung gesamt (positiv = entlädt)", invert_battery: "Batterie-Vorzeichen umdrehen", battery_soc: "Ladestand gesamt (leer = aus Erzeugern berechnet)", autarky: "Autarkie (leer = berechnet)", self_consumption: "Eigenverbrauch (leer = berechnet)",
     name: "Name", power: "Ausgangsleistung", temperature: "Temperatur Wechselrichter", strings: "Module / Strings", string_max: "Max. Leistung je Modul (W)", soc: "Batterie Ladestand", b_power: "Batterie Leistung", b_temp: "Batterie Temperatur", battery_capacity: "Batteriegröße (kWh)", switch: "Schalter", limit: "Ausgangsgrenze (Zahl)", entity: "Entität", icon: "Symbol",
@@ -627,7 +629,7 @@ const E = {
     add: "Hinzufügen", remove: "Entfernen", up: "Nach oben", new: "Neu",
   },
   en: {
-    general: "General", live: "Live values", inverters: "Producers", consumers: "Consumers", roof: "Roof plan", roof_help: "Without entries the card arranges the modules itself. With entries every module sits in its place: column from the left, row from the top, measured in module sizes. Values in between such as 0.5 are fine.", roof_fill: "Take modules from producers", x: "Column (0 = left)", y: "Row (0 = top)", invert_sun: "Sun moves from right to left (roof seen from the south)", day: "Daily values and yield", forecast: "Forecast", savings: "Savings", extras: "Extra values top right",
+    general: "General", live: "Live values", inverters: "Producers", consumers: "Consumers", roof: "Roof plan", roof_help: "Rebuild your roof as a grid: tap a field and assign a module. Fields without a module stay empty on the card. If no module is assigned at all, the card arranges them itself.", roof_fill: "Take modules from producers", roof_columns: "Fields side by side", roof_rows: "Rows", roof_empty: "empty", roof_clear: "Clear field", roof_pos: "Row {y}, field {x}", m_left: "Move left", m_right: "Move right", m_up: "Move up", m_down: "Move down", roof_entity: "Module (empty = empty field)", invert_sun: "Sun moves from right to left (roof seen from the south)", day: "Daily values and yield", forecast: "Forecast", savings: "Savings", extras: "Extra values top right",
     title: "Title", theme: "Appearance", theme_dark: "Always dark", theme_auto: "Follow Home Assistant", show_kpis: "Key figures", show_inverters: "Producers", show_history: "24 h history", show_balance: "Daily balance", show_forecast: "Forecast", show_savings: "Savings",
     pv_power: "Total PV power", pv_max: "Maximum PV power (W)", home_power: "Home consumption", grid_power: "Grid power (positive = import)", invert_grid: "Invert grid sign", battery_power: "Total battery power (positive = discharging)", invert_battery: "Invert battery sign", battery_soc: "Total state of charge (empty = computed from producers)", autarky: "Self-sufficiency (empty = computed)", self_consumption: "Self-consumption (empty = computed)",
     name: "Name", power: "Output power", temperature: "Inverter temperature", strings: "Panels / strings", string_max: "Max. power per panel (W)", soc: "Battery state of charge", b_power: "Battery power", b_temp: "Battery temperature", battery_capacity: "Battery size (kWh)", switch: "Switch", limit: "Output limit (number)", entity: "Entity", icon: "Icon",
@@ -670,7 +672,7 @@ class PvFlowCardEditor extends HTMLElement {
         sensor("battery_soc"), sensor("battery_power", "power"), sensor("battery_temperature", "temperature"), { name: "battery_capacity", selector: { number: { min: 0, max: 1000, step: 0.01, mode: "box", unit_of_measurement: "kWh" } } },
         { name: "switch", selector: { entity: { filter: [{ domain: ["switch", "input_boolean"] }] } } }, { name: "limit", selector: { entity: { filter: [{ domain: ["number", "input_number"] }] } } },
       ] },
-      { key: "roof", icon: "mdi:view-grid-plus-outline", list: true, title: (i) => i.name || this._hass.states[i.entity]?.attributes?.friendly_name || i.entity, schema: [sensor("entity", "power"), { name: "name", selector: { text: {} } }, pair(...["x", "y"].map((name) => ({ name, selector: { number: { min: 0, max: 50, step: 0.05, mode: "box" } } })))] },
+      { key: "roof", icon: "mdi:view-grid-plus-outline", roof: true },
       { key: "consumers", icon: "mdi:power-plug", list: true, title: (i) => i.name || i.entity, schema: [sensor("entity", "power"), pair({ name: "name", selector: { text: {} } }, { name: "icon", selector: { icon: {} } })] },
       { key: "day", icon: "mdi:calendar-today", schema: ["day_pv", "day_home", "day_import", "day_export", "day_charge", "day_discharge", "month_pv", "total_pv"].map((n) => sensor(n)) },
       { key: "forecast", icon: "mdi:weather-partly-cloudy", schema: [{ name: "forecast", selector: { entity: { multiple: true, reorder: true, filter: [{ domain: "sensor" }] } } }] },
@@ -706,7 +708,9 @@ class PvFlowCardEditor extends HTMLElement {
     root.innerHTML = `<style>
       :host{display:flex;flex-direction:column;gap:8px}ha-expansion-panel{--expansion-panel-summary-padding:0 12px;--expansion-panel-content-padding:0 12px;border-radius:12px}
       ha-icon{color:var(--secondary-text-color)}ha-expansion-panel>:last-child{margin-bottom:12px}.item{margin-top:8px}.row{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
-      button{font:inherit;font-weight:500;color:var(--primary-color);background:none;border:1px solid var(--divider-color);border-radius:99px;min-height:36px;padding:0 14px;cursor:pointer}button.del{color:var(--error-color)}.add{margin-top:12px}.fill{margin-right:8px}p{margin:4px 0 0;color:var(--secondary-text-color);font-size:14px;line-height:1.4}</style>`;
+      button{font:inherit;font-weight:500;color:var(--primary-color);background:none;border:1px solid var(--divider-color);border-radius:99px;min-height:36px;padding:0 14px;cursor:pointer}button.del{color:var(--error-color)}.add{margin-top:12px}button:disabled{opacity:.35;cursor:default}[hidden]{display:none}.mv{min-width:44px}
+      .roof{display:grid;gap:4px;margin:12px 0}.roof button{min-width:0;min-height:52px;padding:4px;border-radius:6px;border:1px dashed var(--divider-color);font-size:12px;font-weight:400;line-height:1.2;color:var(--secondary-text-color);overflow:hidden;overflow-wrap:anywhere}.roof .mod{border-style:solid;color:var(--primary-text-color);background:color-mix(in srgb,var(--warning-color,#ffa600) 28%,transparent)}.roof [aria-pressed=true]{outline:2px solid var(--primary-color)}
+      p{margin:4px 0 0;color:var(--secondary-text-color);font-size:14px;line-height:1.4}</style>`;
     const panel = (key, title, icon) => {
       const p = document.createElement("ha-expansion-panel");
       p.outlined = true; p.header = title; p.expanded = this._openPanels.has(key);
@@ -717,18 +721,14 @@ class PvFlowCardEditor extends HTMLElement {
     const button = (label, cls, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.className = cls; b.addEventListener("click", fn); return b; };
     for (const s of this._sections()) {
       const p = panel(s.key, this._l(s.key), s.icon);
-      if (!s.list) {
+      if (s.roof) this._roof(p, button);
+      else if (!s.list) {
         const f = this._form(s.schema, this._data(), (v) => this._emit({ ...this._config, ...v }));
         this._bind.push(() => { f.data = this._data(); });
         p.append(f);
       } else {
         const items = () => (this._config[s.key] || []).map((i) => (typeof i === "string" ? { entity: i } : i));
         const set = (l) => { this._emit({ ...this._config, [s.key]: l }); this._draw(true); };
-        if (s.key === "roof") {
-          const h = document.createElement("p"); h.textContent = this._l("roof_help"); p.append(h);
-          const ids = (this._config.inverters || []).flatMap((i) => (i.strings?.length ? i.strings : [i.power])).filter(Boolean);
-          if (!items().length && ids.length) p.append(button(this._l("roof_fill"), "fill", () => set(grid(ids).map(([x, y], i) => ({ entity: ids[i], x, y })))));
-        }
         items().forEach((item, n) => {
           const name = (i) => (s.title(i) || `${this._l("new")} ${n + 1}`);
           const q = panel(`${s.key}.${n}`, name(item)); q.className = "item";
@@ -743,6 +743,55 @@ class PvFlowCardEditor extends HTMLElement {
       }
       root.append(p);
     }
+  }
+  /* Roof plan: a grid of fields, each holding one module or staying empty. */
+  _roof(p, button) {
+    const el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
+    const items = () => (this._config.roof || []).map((q) => ({ ...(typeof q === "string" ? { entity: q } : q), ...place(q) }));
+    const at = (x, y) => items().find((q) => q.x === x && q.y === y);
+    const used = (k) => Math.max(1, ...items().map((q) => q[k] + 1));
+    const size = () => ({ roof_columns: Math.max(used("x"), +this._config.roof_columns || (items().length ? 1 : 3)), roof_rows: Math.max(used("y"), +this._config.roof_rows || (items().length ? 1 : 2)) });
+    const save = (roof, more) => { this._emit({ ...this._config, ...size(), ...more, roof: roof.sort((a, b) => a.y - b.y || a.x - b.x) }); paint(); };
+    const ids = () => (this._config.inverters || []).flatMap((i) => (i.strings?.length ? i.strings : [i.power])).filter(Boolean);
+    this._field = this._field || { x: 0, y: 0 };
+    const help = el("p"), field = el("div", "roof"), pos = el("p"), row = el("div", "row");
+    help.textContent = this._l("roof_help");
+    const fill = button(this._l("roof_fill"), "add", () => save(grid(ids()).map((q, i) => ({ entity: ids()[i], ...place({ x: q[0], y: q[1] }) }))));
+    // The sliders cannot go below the outermost module, so none gets lost.
+    const dims = () => [pair(...[["roof_columns", "x", 12], ["roof_rows", "y", 6]].map(([name, k, max]) => ({ name, selector: { number: { min: used(k), max: Math.max(max, used(k) + 1), step: 1, mode: "slider" } } })))];
+    const sizes = this._form(dims(), size(), (v) => { this._emit({ ...this._config, roof_columns: v.roof_columns, roof_rows: v.roof_rows }); paint(); });
+    const form = this._form([{ ...sensor("entity", "power") }, { name: "name", selector: { text: {} } }], {}, (v) => {
+      const { x, y } = this._field, rest = items().filter((q) => !(q.x === x && q.y === y) && !(v.entity && q.entity === v.entity)); // a module exists once
+      save(v.entity || v.name ? [...rest, { ...(v.entity && { entity: v.entity }), ...(v.name && { name: v.name }), x, y }] : rest);
+    });
+    const label = form.computeLabel; form.computeLabel = (s) => (s.name === "entity" ? this._l("roof_entity") : label(s));
+    const move = (dx, dy) => {
+      const a = this._field, b = { x: a.x + dx, y: a.y + dy };
+      const l = items().map((q) => (q.x === a.x && q.y === a.y ? { ...q, ...b } : q.x === b.x && q.y === b.y ? { ...q, ...a } : q));
+      this._field = b; save(l);
+    };
+    const moves = [["m_left", "←", -1, 0], ["m_right", "→", 1, 0], ["m_up", "↑", 0, -1], ["m_down", "↓", 0, 1]].map(([k, sign, dx, dy]) => {
+      const b = button(sign, "mv", () => move(dx, dy)); b.title = this._l(k); b.setAttribute("aria-label", b.title); row.append(b); return [b, dx, dy];
+    });
+    const clear = button(this._l("roof_clear"), "del", () => save(items().filter((q) => !(q.x === this._field.x && q.y === this._field.y)))); row.append(clear);
+    const paint = () => {
+      const { roof_columns: nc, roof_rows: nr } = size(), f = (this._field = { x: Math.min(this._field.x, nc - 1), y: Math.min(this._field.y, nr - 1) });
+      const where = (x, y) => this._l("roof_pos").replace("{y}", y + 1).replace("{x}", x + 1);
+      if (field.childElementCount !== nc * nr) field.replaceChildren(...Array.from({ length: nc * nr }, (_, i) => button("", "", () => { const n = size().roof_columns; this._field = { x: i % n, y: Math.floor(i / n) }; paint(); })));
+      field.style.gridTemplateColumns = `repeat(${nc},minmax(0,1fr))`;
+      [...field.children].forEach((b, i) => {
+        const x = i % nc, y = Math.floor(i / nc), q = at(x, y), sel = x === f.x && y === f.y;
+        b.textContent = q ? q.name || this._hass.states[q.entity]?.attributes?.friendly_name || q.entity : this._l("roof_empty");
+        b.title = b.textContent; b.className = q?.entity ? "mod" : ""; b.setAttribute("aria-pressed", sel); b.setAttribute("aria-label", `${where(x, y)}: ${b.textContent}`);
+      });
+      const cur = at(f.x, f.y), d = dims();
+      if (JSON.stringify(d) !== JSON.stringify(sizes.schema)) sizes.schema = d;
+      sizes.data = size(); form.data = { entity: cur?.entity, name: cur?.name };
+      pos.textContent = where(f.x, f.y); fill.hidden = !!items().length || !ids().length; clear.disabled = !cur;
+      moves.forEach(([b, dx, dy]) => { const x = f.x + dx, y = f.y + dy; b.disabled = !cur || x < 0 || y < 0 || x >= nc || y >= nr; });
+    };
+    p.append(help, fill, sizes, field, pos, form, row);
+    this._bind.push(paint); paint();
   }
   _data() { return { theme: "dark", ...Object.fromEntries(SHOW.map((s) => [`show_${s}`, true])), ...this._config }; }
   _sync() { this._bind.forEach((f) => f()); }
