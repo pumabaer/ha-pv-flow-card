@@ -324,7 +324,7 @@ class PvFlowCard extends HTMLElement {
       const a = Math.abs(v), sp = a > 2000 ? 1 : a > 800 ? 2 : a > 250 ? 3 : 4;
       return `<path d="${d}" class="trk"/><path d="${d}" class="fl v${sp}${rev ? " rev" : ""}" style="stroke:var(--${col});stroke-width:${r1(3 + clamp(a / max, 0, 1) * 5)}"/>`;
     };
-    // Roof: one panel per module. Yellow fades in up to half of its maximum power, then turns orange and red.
+    // Roof: one panel per module. Yellow fades in up to half of its maximum power, then turns orange.
     const mods = m.inv.flatMap((i) => (i.strings.length ? i.strings.map((s) => ({ v: s.p, max: +i.string_max || 500, id: s.id })) : [{ v: i.p, max: +i.max_power || 800, id: i.power }]));
     const rt = 172, rb = 240, half = (v) => (66 + 32 * v) * k; // half roof width at height v (0 top, 1 bottom)
     const pt = (u, v) => `${r1(cx + (u * 2 - 1) * half(v))},${r1(rt + (rb - rt) * v)}`;
@@ -564,12 +564,12 @@ class PvFlowCard extends HTMLElement {
 const CSS = `
 :host{display:block}
 ha-card{overflow:hidden;container-type:inline-size}
-.pv{--sun:#fbbf24;--hot:#ef3b24;--pvc:#d18f00;--home:#3f86ee;--bat:#0f9f6e;--grid:#b45fd0;--exp:#d18f00;--ok:#0f9f6e;--warn:#fab219;--bad:#e5484d;
+.pv{--sun:#fbbf24;--hot:#fb7f1e;--pvc:#d18f00;--home:#3f86ee;--bat:#0f9f6e;--grid:#b45fd0;--exp:#d18f00;--ok:#0f9f6e;--warn:#fab219;--bad:#e5484d;
  --tx:#e8edf6;--tx2:#a3afc4;--mut:#7c8aa3;--line:rgba(148,163,184,.28);--box:rgba(255,255,255,.04);--bd:rgba(255,255,255,.07);--trk:rgba(148,163,184,.16);
  --node:#101a2e;--ground:#1b2a45;--moon:#cbd5e1;--cell:#1d3a6b;--roof:#22304d;--srf:#0e1526;
  padding:18px;color:var(--tx);background:radial-gradient(120% 70% at 50% 0%,#1f2d4d 0%,#0e1526 58%,#0a0f1c 100%);font-family:var(--ha-font-family-body,Roboto,Inter,system-ui,sans-serif);font-size:14px;line-height:1.35}
 .pv.auto{--tx:var(--primary-text-color);--tx2:var(--secondary-text-color);--mut:var(--secondary-text-color);background:none}
-.pv.light{--sun:#f5a800;--hot:#dc2f1a;--pvc:#c98500;--home:#2a78d6;--bat:#0b9a68;--grid:#9a4fc0;--exp:#c98500;--ok:#0b9a68;--warn:#c77700;--bad:#d03b3b;--line:rgba(30,41,59,.2);--box:rgba(30,41,59,.035);--bd:rgba(30,41,59,.08);--trk:rgba(30,41,59,.1);--node:#fff;--ground:#dbe7d9;--moon:#94a3b8;--cell:#34507f;--roof:#8b98ad;--srf:#fff}
+.pv.light{--sun:#f5a800;--hot:#ec6f0c;--pvc:#c98500;--home:#2a78d6;--bat:#0b9a68;--grid:#9a4fc0;--exp:#c98500;--ok:#0b9a68;--warn:#c77700;--bad:#d03b3b;--line:rgba(30,41,59,.2);--box:rgba(30,41,59,.035);--bd:rgba(30,41,59,.08);--trk:rgba(30,41,59,.1);--node:#fff;--ground:#dbe7d9;--moon:#94a3b8;--cell:#34507f;--roof:#8b98ad;--srf:#fff}
 section{margin-top:16px}section:first-child,section:empty{margin-top:0}
 h2{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}h3{margin:0 0 10px;font-size:14px;font-weight:600;color:var(--tx)}
 .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}.hd p{margin:2px 0 0;color:var(--tx2)}
