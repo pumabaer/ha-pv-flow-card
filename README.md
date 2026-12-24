@@ -19,7 +19,7 @@ The pictures show made-up demo data.
 
 ### What the card shows
 
-- **Energy flow:** The sun moves across the sky with the time of day, at night the moon and the next sunrise appear. Every panel or string on the roof lights up according to its power: yellow up to half of its maximum, then more and more orange. The dots show where the power is flowing: grid, battery and the three largest consumers out of up to ten, the rest is shown as "Other".
+- **Energy flow:** The sun moves across the sky with the time of day, at night the moon and the next sunrise appear. Every panel or string on the roof lights up according to its power: pale red at low power, rich yellow at its maximum. The dots show where the power is flowing: grid, battery and the three largest consumers out of up to ten, the rest is shown as "Other".
 - **Key figures:** Yield compared to the forecast, self-sufficiency, self-consumption and today's savings.
 - **Producers:** Any number of inverters with output, panels, temperature and battery. Optionally with an on/off switch and a slider for the output limit.
 - **History:** Solar, home and battery over the last 24 hours, with values when you point at it.
@@ -173,7 +173,7 @@ Die Bilder zeigen erfundene Beispieldaten.
 
 ### Was die Karte zeigt
 
-- **Energiefluss:** Die Sonne wandert mit der Tageszeit über den Himmel, nachts erscheinen Mond und nächster Sonnenaufgang. Jedes Modul oder jeder String auf dem Dach leuchtet je nach Leistung: gelb bis zur Hälfte des Maximums, danach immer mehr orange. Die Punkte zeigen, wohin der Strom fließt: Netz, Speicher und die drei größten von bis zu zehn Verbrauchern, der Rest steht als „Übriges“ da.
+- **Energiefluss:** Die Sonne wandert mit der Tageszeit über den Himmel, nachts erscheinen Mond und nächster Sonnenaufgang. Jedes Modul oder jeder String auf dem Dach leuchtet je nach Leistung: zartes Rot bei wenig Leistung, sattes Gelb beim Maximum. Die Punkte zeigen, wohin der Strom fließt: Netz, Speicher und die drei größten von bis zu zehn Verbrauchern, der Rest steht als „Übriges“ da.
 - **Kennzahlen:** Ertrag gegen Prognose, Autarkie, Eigenverbrauch und heute gespart.
 - **Erzeuger:** Beliebig viele Wechselrichter mit Leistung, Modulen, Temperatur und Speicher. Auf Wunsch mit Schalter und Schieberegler für die Ausgangsgrenze.
 - **Verlauf:** Sonne, Haus und Speicher der letzten 24 Stunden, mit Werten beim Zeigen auf die Kurve.
