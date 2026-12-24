@@ -2,7 +2,7 @@
  * PV Flow Card – one card for a whole PV system in Home Assistant.
  * No build step, no dependencies. Configure it in the UI editor.
  */
-const VERSION = "2026.12.3";
+const VERSION = "2026.12.4";
 
 /* ------------------------------------------------------------------ i18n */
 const I18N = {
@@ -69,6 +69,9 @@ const morph = (live, next) => {
 const grid = (l) => { const nc = Math.ceil(l.length / (l.length > 3 ? 2 : 1)); return l.map((_, i) => [i % nc, Math.floor(i / nc)]); };
 
 const MAX_CONSUMERS = 10;
+
+/* Flow dots: the more power, the smaller the gap between them. All dots move at the same pace. */
+const dots = (w, gaps) => { const g = gaps[w >= 1000 ? 0 : w >= 300 ? 1 : w >= 100 ? 2 : 3]; return `--g:${g}px;--d:${g - 1}px;animation-duration:${(g / 18).toFixed(3)}s`; };
 
 /* Field of a module in the roof plan: whole columns and rows from 0. */
 const place = (q) => ({ x: Math.max(0, Math.round(+q.x || 0)), y: Math.max(0, Math.round(+q.y || 0)) });
@@ -321,8 +324,8 @@ class PvFlowCard extends HTMLElement {
     const arc = narrow ? 105 : 250, sx = sun.up ? cx - (c.invert_sun ? -1 : 1) * arc * Math.cos(Math.PI * sun.t) : cx + arc * 0.55, sy = sun.up ? 152 - 96 * Math.sin(Math.PI * sun.t) : 76;
     const flow = (d, v, col, rev) => {
       if (!on(v)) return `<path d="${d}" class="trk"/><path d="${d}" class="none"/>`;
-      const a = Math.abs(v), sp = a > 2000 ? 1 : a > 800 ? 2 : a > 250 ? 3 : 4;
-      return `<path d="${d}" class="trk"/><path d="${d}" class="fl v${sp}${rev ? " rev" : ""}" style="stroke:var(--${col});stroke-width:${r1(3 + clamp(a / max, 0, 1) * 5)}"/>`;
+      const a = Math.abs(v);
+      return `<path d="${d}" class="trk"/><path d="${d}" class="fl${rev ? " rev" : ""}" style="${dots(a, [10, 15, 25, 40])};stroke:var(--${col});stroke-width:${r1(3 + clamp(a / max, 0, 1) * 3)}"/>`;
     };
     // Roof: one panel per module. Pale orange at low power, rich yellow from 60 % of its maximum.
     const mods = m.inv.flatMap((i) => (i.strings.length ? i.strings.map((s) => ({ v: s.p, max: +i.string_max || 500, id: s.id })) : [{ v: i.p, max: +i.max_power || 800, id: i.power }]));
@@ -349,7 +352,8 @@ class PvFlowCard extends HTMLElement {
     const branches = cons.map((q, i) => {
       const x = r1(pct(i)), mid = 368, rad = Math.min(10, Math.abs(x - cx) / 2), dir = Math.sign(x - cx);
       const d = Math.abs(x - cx) < 2 ? `M${cx} 345 V${H}` : `M${cx} 345 V${mid - rad} Q${cx} ${mid} ${cx + dir * rad} ${mid} H${x - dir * rad} Q${x} ${mid} ${x} ${mid + rad} V${H}`;
-      return on(q.p) ? `<path d="${d}" class="trk"/><path d="${d}" class="fl v3" style="stroke:var(--home);stroke-width:4"/>` : `<path d="${d}" class="trk"/><path d="${d}" class="none"/>`; // same pace everywhere, so shared stretches overlap cleanly
+      // Gaps double from step to step and idle lines keep running unseen, so dots coincide where lines share a stretch.
+      return `<path d="${d}" class="trk"/><path d="${d}" class="fl" style="${dots(Math.abs(q.p || 0), [10, 20, 40, 80])};stroke:${on(q.p) ? "var(--home)" : "none"};stroke-width:4"/>`;
     }).join("");
     const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(this._t("sun"))} ${this._w2(m.pv, false)}, ${esc(this._t("home"))} ${this._w2(m.home, false)}, ${esc(this._t("grid"))} ${this._w2(m.grid, false)}">
       <defs>
@@ -579,9 +583,9 @@ ha-icon{--mdc-icon-size:18px;color:var(--tx2);flex:none;display:inline-flex}
 .scene svg{display:block;overflow:visible;width:100%;height:auto}
 .scene text{fill:var(--tx);font-variant-numeric:tabular-nums}.big{font-size:22px;font-weight:600;letter-spacing:-.02em}.cap{font-size:13px;fill:var(--tx2)!important}.soc{font-size:16px;font-weight:700;paint-order:stroke;stroke:var(--node);stroke-width:3px}
 .trk{fill:none;stroke:var(--trk);stroke-width:5;stroke-linecap:round}.none{fill:none;stroke:none}
-.fl{fill:none;stroke-linecap:round;stroke-dasharray:1 13;animation:fl 1.4s linear infinite}
-.fl.v1{animation-duration:.45s}.fl.v2{animation-duration:.7s}.fl.v3{animation-duration:1.1s}.fl.v4{animation-duration:1.8s}.fl.rev{animation-direction:reverse}
-@keyframes fl{from{stroke-dashoffset:14}to{stroke-dashoffset:0}}
+.fl{fill:none;stroke-linecap:round;stroke-dasharray:1px var(--d);animation:fl 1s linear infinite}
+.fl.rev{animation-direction:reverse}
+@keyframes fl{from{stroke-dashoffset:var(--g)}to{stroke-dashoffset:0}}
 .arc{fill:none;stroke:var(--line);stroke-width:1}.star{fill:var(--moon);animation:tw 4s ease-in-out infinite alternate}@keyframes tw{from{opacity:.25}to{opacity:.9}}
 .house{fill:var(--node);stroke:var(--line);stroke-width:1.5}.roof{fill:var(--roof);stroke:var(--line);stroke-width:1.5;stroke-linejoin:round}
 .cell{fill:var(--cell)}.lit{fill:var(--sun);transition:opacity .8s,fill .8s;pointer-events:none}
