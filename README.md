@@ -158,7 +158,7 @@ Power may be in W, kW or MW, energy in Wh, kWh or MWh. The 24-hour history uses 
 
 ### Second card: PV Detail Card
 
-The same file also brings `pv-detail-card`. It shows the technology behind it: every panel on top, below it the inverters with efficiency and loss, then battery or metering plug, and the home at the bottom. The arrows show the current direction and get thicker with more power.
+The same file also brings `pv-detail-card`. It shows the technology behind it: every panel on top, below it the inverters with efficiency and loss, then battery or metering plug, and the home at the bottom. The arrows show the current direction and get thicker with more power. On a phone everything stays side by side in a compact form; battery temperature and the cell difference are then in the details.
 Tapping an inverter opens its energy balance, the loss per month, temperatures and more values.
 
 ![PV Detail Card](images/detail.webp)
@@ -369,7 +369,7 @@ Leistungen dürfen in W, kW oder MW kommen, Energien in Wh, kWh oder MWh. Der 24
 
 ### Zweite Karte: PV Detail Card
 
-In derselben Datei steckt auch `pv-detail-card`. Sie zeigt die Technik dahinter: oben jedes Modul einzeln, darunter die Wechselrichter mit Wirkungsgrad und Verlust, dann Speicher oder Messdose und ganz unten das Haus. Die Pfeile zeigen die aktuelle Richtung und werden mit mehr Leistung dicker.
+In derselben Datei steckt auch `pv-detail-card`. Sie zeigt die Technik dahinter: oben jedes Modul einzeln, darunter die Wechselrichter mit Wirkungsgrad und Verlust, dann Speicher oder Messdose und ganz unten das Haus. Die Pfeile zeigen die aktuelle Richtung und werden mit mehr Leistung dicker. Auf dem Handy bleibt alles kompakt nebeneinander; Speichertemperatur und der Abstand der Zellspannungen stehen dann in den Details.
 Ein Tipp auf einen Wechselrichter öffnet Energiebilanz, Verlust je Monat, Temperaturen und weitere Werte.
 
 ![PV Detail Card](images/detail.webp)

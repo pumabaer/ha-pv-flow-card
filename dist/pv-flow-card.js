@@ -2,7 +2,7 @@
  * PV Flow Card – one card for a whole PV system in Home Assistant.
  * No build step, no dependencies. Configure it in the UI editor.
  */
-const VERSION = "2026.12.5";
+const VERSION = "2026.12.6";
 
 /* ------------------------------------------------------------------ i18n */
 const I18N = {
@@ -984,7 +984,7 @@ class PvDetailCard extends PvFlowCard {
   _units(d) { return Math.max(1, d.mods.length, d.hasBat ? 2 : 1); }
 
   _device(d, m) {
-    const mods = d.mods.map((q) => `<div class="mc">${this._btn(q.power, `mod${q.w == null || q.w < D_IDLE ? " dark" : ""}`, `<span>${esc(q.name)}</span><b>${this._w2(q.w, false)}</b><span>${[q.v != null && `${this._num(q.v, 1)} V`, q.a != null && `${this._num(q.a, 1)} A`].filter(Boolean).join(" · ") || "&nbsp;"}</span>`)}${this._flow("pvc", q.w)}</div>`).join("");
+    const mods = d.mods.map((q) => `<div class="mc">${this._btn(q.power, `mod${q.w == null || q.w < D_IDLE ? " dark" : ""}`, `<span>${esc(q.name)}</span><b>${this._w2(q.w, false)}</b><span>${[q.v != null && `${this._num(q.v, 1)} V`, q.a != null && `${this._num(q.a, 1)} A`].filter(Boolean).join(m.mini ? "<br>" : " · ") || "&nbsp;"}</span>`)}${this._flow("pvc", q.w)}</div>`).join("");
     const temp = this._raw(d.temperature), open = this._open === d.n;
     const inv = `<button type="button" class="ivt${open ? " open" : ""}" data-open="${d.n}" aria-expanded="${open}"><span class="r"><b>${esc(d.name)}</b><span>${temp == null ? "" : `${this._num(temp, 1)} °C`}</span></span><span class="r"><b class="xl">${this._pct(d.eff)}</b><b class="mid">${this._w2(d.loss, false)}</b></span><span class="r s"><span>${this._t("eff")}</span><span><u></u>${this._t("loss")}</span></span>${d.alarms.map((id) => `<span class="al">${this._t("problem", this._name(id))}</span>`).join("")}<span class="more">${this._t(open ? "close" : "details")}<ha-icon icon="mdi:chevron-${open ? "up" : "down"}"></ha-icon></span></button>`;
     const up = d.ac != null && d.ac < 0;
@@ -993,7 +993,7 @@ class PvDetailCard extends PvFlowCard {
     if (d.hasBat) {
       const t = this._pair(this._raw(d.battery_temp_min), this._raw(d.battery_temp_max), 1), z = this._pair(this._raw(d.cell_min), this._raw(d.cell_max), 3);
       const state = d.b == null ? "" : Math.abs(d.b) < D_IDLE ? this._t("idle") : this._t(d.b > 0 ? "discharging" : "charging", this._w2(Math.abs(d.b), false));
-      low = `<div class="low two"><div class="col">${this._flow("bat", d.b, d.b > 0)}${this._btn(d.battery_soc || d.battery_power, "sto", `<span class="cel"><i style="height:${clamp(d.soc ?? 0, 0, 100)}%"></i></span><span class="tx"><span>${this._t("battery")}${d.battery_capacity ? ` ${this._num(+d.battery_capacity, 2)} kWh` : ""}</span><b class="xl">${this._pct(d.soc)}</b><span class="hi">${state}</span>${t ? `<span>${t} °C</span>` : ""}${z ? `<span>${this._t("cells", z)}</span>` : ""}</span>`)}</div>${lane}</div>`;
+      low = `<div class="low two"><div class="col">${this._flow("bat", d.b, d.b > 0)}${this._btn(d.battery_soc || d.battery_power, "sto", `<span class="cel"><i style="height:${clamp(d.soc ?? 0, 0, 100)}%"></i></span><span class="tx"><span>${this._t("battery")}${d.battery_capacity ? ` ${this._num(+d.battery_capacity, 2)} kWh` : ""}</span><b class="xl">${this._pct(d.soc)}</b><span class="hi">${state.replace(/ (?=k?W)/, "\u00a0")}</span>${t ? `<span>${t} °C</span>` : ""}${z ? `<span>${this._t("cells", z)}</span>` : ""}</span>`)}</div>${lane}</div>`;
     } else if (d.switch || d.plug_temperature) {
       const t = this._raw(d.plug_temperature), s = this._st(d.switch)?.state;
       low = `<div class="low col">${this._flow("home", d.ac, up)}${this._btn(d.power, "plg", `<span>${esc(d.plug_name || this._t("plug"))}</span><b class="xl">${this._w2(d.ac, false)}</b><span class="hi">${[s === "on" || s === "off" ? this._t(s) : "", t == null ? "" : `${this._num(t, 1)} °C`].filter(Boolean).join(" · ")}</span>`)}${this._flow("home", d.ac, up)}</div>`;
@@ -1048,8 +1048,11 @@ class PvDetailCard extends PvFlowCard {
       const house = `<div class="hs"><span><b>${this._t("house")}</b>${meter}</span><b class="mid">${m.ac == null || Math.abs(m.ac) < D_IDLE ? this._t("nothing") : this._t(draws ? "draw" : "rest", w)}</b></div>`;
       const open = m.devs[this._open];
       // One row if every module gets 150 px, otherwise an even number per row so the devices line up.
-      const units = m.devs.reduce((a, d) => a + this._units(d), 0), fit = Math.floor(((this._w || 1200) - 24) / 162), cols = fit >= units ? units : Math.max(2, fit - fit % 2);
-      html = `${title}${kpis}<div class="devs" style="--cols:${cols}">${m.devs.map((d) => this._device(d, m)).join("")}</div>${house}${open ? this._detail(open) : ""}`;
+      // On a phone they still share one row, just smaller, as long as each gets about 45 px.
+      const units = m.devs.reduce((a, d) => a + this._units(d), 0), w0 = this._w || 1200, fit = Math.floor((w0 - 24) / 162);
+      m.mini = fit < units && units > 2 && w0 < 620 && (w0 - 12) / units >= 48;
+      const cols = fit >= units || m.mini ? units : Math.max(2, fit - fit % 2);
+      html = `${title}${kpis}<div class="devs${m.mini ? " mini" : ""}" style="--cols:${cols}">${m.devs.map((d) => this._device(d, m)).join("")}</div>${house}${open ? this._detail(open) : ""}`;
     }
     const next = document.createElement("div");
     next.innerHTML = html;
@@ -1082,6 +1085,13 @@ const D_CSS = `
 .mb{display:flex;gap:8px;text-align:center}.mb>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.mb b{font-size:13px;white-space:nowrap}.mb span{font-size:12px;color:var(--tx2)}.bh{height:110px;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid var(--line)}.bh i{display:block;width:min(28px,80%);min-height:2px;background:var(--bad);border-radius:4px 4px 0 0}
 .tr,.vr{display:grid;align-items:center;gap:10px;width:100%;background:none;border:0;padding:7px 0}.tr{grid-template-columns:minmax(0,1.9fr) 1fr 62px}.vr{grid-template-columns:1fr auto}.vr+.vr{border-top:1px solid var(--line)}.tr>span:first-child,.vr>span{color:var(--tx2);overflow-wrap:anywhere}.tr b,.vr b{text-align:right}.tb{height:8px;border-radius:4px;background:var(--trk);overflow:hidden}.tb i{display:block;height:100%;border-radius:4px;background:var(--mut)}.empty{margin:0;color:var(--tx2)}
 @container (max-width:560px){.pv.det{padding:12px}.det .kp{grid-template-columns:1fr 1fr}.det .kp b{font-size:18px}.det .kp div{padding:8px 10px}.det .sto{padding:10px;gap:8px}.det .cel{width:28px}.det .cel::before{left:6px}.det .low.two .col{flex:2.2}.det .lane{gap:6px}.det .ivt{padding:10px}.det .r.s{font-size:11px;gap:4px}.det .r u{margin-right:3px}}
+/* phone: the same picture as on a wide screen, reduced to what fits; the rest is in the details */
+.pv.det:has(.mini){padding:10px 6px}.det .mini{gap:4px}.mini .dev{--gap:4px}.mini .fw{width:min(var(--w),6px);margin:2px 0}.mini .fw:not(.full){height:24px}.mini .fw::after{width:14px;height:9px}
+.mini .mod{height:96px;padding:2px;gap:2px;font-size:10px;line-height:1.2}.mini .mod span{white-space:normal;overflow-wrap:anywhere}.mini .mod b{font-size:14px}
+.det .mini .ivt{padding:6px 2px;gap:1px;align-items:center;text-align:center}.mini .r{flex-direction:column;align-items:center;gap:0}.mini .r b,.mini .r>span{white-space:normal}.mini .r:first-child{font-size:11px;line-height:1.25}.mini .r.s>span:first-child{display:none}.det .mini .r.s{font-size:10px}.det .mini .xl{font-size:16px}.det .mini .mid{font-size:13px}.mini .more{font-size:10px;margin-top:2px}.mini .more ha-icon{--mdc-icon-size:12px}.mini .al{font-size:10px;padding-left:4px}
+.det .mini .low.two .col{flex:1;padding-bottom:26px}.det .mini .sto,.mini .plg{padding:6px 2px;min-height:112px;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center}.det .mini .cel{width:20px;height:36px}.det .mini .cel::before{top:-5px;left:4px;width:9px;height:3px}.mini .tx{align-items:center}.mini .sto span,.mini .plg span{font-size:10px;line-height:1.25}.mini .tx>span:not(.hi){display:none}.mini .plg .xl{white-space:nowrap}
+.det .mini .lane{position:relative;flex:1}.mini .ll{position:absolute;top:50%;left:0;right:0;transform:translateY(-50%);padding:3px 0;text-align:center!important;background:var(--srf)}.auto .mini .ll{background:var(--ha-card-background,var(--card-background-color))}.mini .ll b{font-size:12px}.mini .ll span{font-size:10px;line-height:1.15}
+@container (max-width:350px){.mini .mod b,.det .mini .plg .xl{font-size:13px}.mini .ll span{font-size:8.5px}}
 @media (prefers-reduced-motion:reduce){.fw::before{animation:none}}
 `;
 
