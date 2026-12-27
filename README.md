@@ -32,13 +32,21 @@ Tapping a value opens its details. The switch asks first: the first tap shows "T
 
 One file without external libraries, dark or following the Home Assistant theme, in German and English. `prefers-reduced-motion` is respected.
 
+<!-- ha-marketplace:exclude-start -->
+
 ### Installation
+
+[![Open in the Marketplace of your Home Assistant](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=pumabaer&repository=ha-pv-flow-card&category=plugin)
+
+The button opens this repository in the Marketplace (Home Assistant 2026.11 or newer) or in HACS (older versions). The Marketplace needs a connection to GitHub as long as this repository is not in its catalog.
 
 **Marketplace / HACS:** add `https://github.com/pumabaer/ha-pv-flow-card` as a custom repository (type *Dashboard*) and install it.
 
 **Manual:** copy `dist/pv-flow-card.js` to `/config/www/` and add it as a dashboard resource (`/local/pv-flow-card.js`, *JavaScript module*).
 
 Reload the page afterwards.
+
+<!-- ha-marketplace:exclude-end -->
 
 ### Configuration
 
@@ -246,13 +254,21 @@ Tippen auf einen Wert öffnet die Details. Der Schalter fragt nach: Der erste Ti
 
 Eine Datei ohne externe Bibliotheken, dunkel oder passend zum Home-Assistant-Design, auf Deutsch und Englisch. `prefers-reduced-motion` wird beachtet.
 
+<!-- ha-marketplace:exclude-start -->
+
 ### Installation
+
+[![Im Marketplace deines Home Assistant öffnen](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=pumabaer&repository=ha-pv-flow-card&category=plugin)
+
+Der Knopf öffnet dieses Repository im Marketplace (ab Home Assistant 2026.11) oder in HACS (ältere Versionen). Der Marketplace braucht eine Verbindung zu GitHub, solange das Repository nicht im Katalog steht.
 
 **Marketplace / HACS:** `https://github.com/pumabaer/ha-pv-flow-card` als benutzerdefiniertes Repository (Typ *Dashboard*) hinzufügen und installieren.
 
 **Manuell:** `dist/pv-flow-card.js` nach `/config/www/` kopieren und als Dashboard-Ressource (`/local/pv-flow-card.js`, *JavaScript-Modul*) eintragen.
 
 Danach die Seite neu laden.
+
+<!-- ha-marketplace:exclude-end -->
 
 ### Konfiguration
 
