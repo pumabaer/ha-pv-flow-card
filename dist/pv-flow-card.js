@@ -2,7 +2,7 @@
  * PV Flow Card – one card for a whole PV system in Home Assistant.
  * No build step, no dependencies. Configure it in the UI editor.
  */
-const VERSION = "2026.12.6";
+const VERSION = "2026.12.7";
 
 /* ------------------------------------------------------------------ i18n */
 const I18N = {
@@ -17,6 +17,8 @@ const I18N = {
     average: "Schnitt pro Tag", payback: "Amortisiert", days_left: "noch {0} Tage", limit: "Grenze", confirm_off: "Ausschalten?",
     confirm_on: "Einschalten?", on: "An", off: "Aus", no_data: "Noch keine Verlaufsdaten", setup: "Öffne den Editor und wähle deine Entitäten aus.",
     string: "Modul {0}", yield: "Ertrag", offline: "keine Daten",
+    // Battery time: "|" and "~" split it into two lines, or join it with a dot or a space.
+    b_left: "noch ca. {0}|bis {1}", b_full: "voll in ca. {0}|um {1}", b_pct: "{2} in ca. {0}|um {1}", b_not_full: "heute nicht~mehr voll", b_not_pct: "heute nicht~mehr {2}", b_empty: "leer, wartet~auf Sonne", b_flip: "wechselt~gerade", b_left_long: "noch über~24 h", b_full_long: "voll erst in~über 24 h", b_pct_long: "{2} erst in~über 24 h",
   },
   en: {
     today: "Today", day_yield: "Yield today", of_forecast: "of {0} expected", autarky: "Self-sufficiency",
@@ -29,6 +31,7 @@ const I18N = {
     average: "Daily average", payback: "Paid back", days_left: "{0} days left", limit: "Limit", confirm_off: "Turn off?",
     confirm_on: "Turn on?", on: "On", off: "Off", no_data: "No history yet", setup: "Open the editor and pick your entities.",
     string: "Panel {0}", yield: "Yield", offline: "no data",
+    b_left: "about {0} left|until {1}", b_full: "full in about {0}|at {1}", b_pct: "{2} in about {0}|at {1}", b_not_full: "not full~today", b_not_pct: "not {2}~today", b_empty: "empty, waits~for sun", b_flip: "changing~right now", b_left_long: "over 24 h~left", b_full_long: "full in~over 24 h", b_pct_long: "{2} in~over 24 h",
   },
 };
 
@@ -70,6 +73,9 @@ const grid = (l) => { const nc = Math.ceil(l.length / (l.length > 3 ? 2 : 1)); r
 
 const MAX_CONSUMERS = 10;
 
+/* Window for the mean battery power in ms. */
+const AVG = 600000;
+
 /* Flow dots: the more power, the smaller the gap between them. All dots move at the same pace. */
 const dots = (w, gaps) => { const g = gaps[w >= 1000 ? 0 : w >= 300 ? 1 : w >= 100 ? 2 : 3]; return `--g:${g}px;--d:${g - 1}px;animation-duration:${(g / 18).toFixed(3)}s`; };
 
@@ -87,6 +93,7 @@ class PvFlowCard extends HTMLElement {
     this._root = this.shadowRoot.querySelector(".pv");
     this._range = "days";
     this._stats = {};
+    this._pw = {};
     this._chart = null;
     this._root.addEventListener("click", (e) => this._onClick(e));
     this._root.addEventListener("keydown", (e) => {
@@ -232,6 +239,7 @@ class PvFlowCard extends HTMLElement {
     const key = JSON.stringify([series, c.savings_total]);
     if (!force && key === this._statsKey) return;
     this._statsKey = key;
+    this._loadPower();
     const now = new Date(), start = new Date(now - 864e5);
     const ws = (msg) => this._hass.callWS(msg).catch(() => ({}));
     const get = (ids, period, from, types, units) => ws({ type: "recorder/statistics_during_period", start_time: from.toISOString(), end_time: now.toISOString(), statistic_ids: ids, period, types, ...(units && { units }) });
@@ -347,6 +355,8 @@ class PvFlowCard extends HTMLElement {
     const stars = sun.up ? "" : [[0.08, 40], [0.17, 92], [0.26, 34], [0.36, 78], [0.45, 30], [0.56, 112], [0.79, 38], [0.86, 96], [0.94, 52]].map(([u, v], i) => `<circle cx="${r1(u * W)}" cy="${v}" r="${i % 3 ? 1.1 : 1.7}" class="star" style="animation-delay:${i * 0.4}s"/>`).join("");
     const chg = (m.bat || 0) < 0, soc = m.soc == null ? null : clamp(m.soc, 0, 100);
     const wall = 76 * k, bw = 58, bh = 88, by = y - bh / 2 + 4;
+    const means = m.inv.filter((i) => i.battery_power).map((i) => this._mean(i.battery_power));
+    const left = this._batTime(m.inv, m.bat, c.battery_power ? this._mean(c.battery_power) : means.length && !means.includes(null) ? means.reduce((a, v) => a + v, 0) : null)?.lines || [];
     const socCol = soc == null ? "mut" : soc <= 10 ? "bad" : "bat";
     const cons = this._consumers(m), n = cons.length, pct = (i) => ((i + 0.5) / n) * W;
     const branches = cons.map((q, i) => {
@@ -393,11 +403,61 @@ class PvFlowCard extends HTMLElement {
         ${on(m.bat) ? `<path d="${P_BOLT}" transform="translate(${bx - 9} ${by + 12}) scale(.75)" class="ico"/>` : `<path d="M0 0"/>`}
         <text x="${bx}" y="${by + 58}" text-anchor="middle" class="soc">${soc == null ? "–" : this._num(soc, 0) + " %"}</text>
         <text x="${bx}" y="${y + 70}" text-anchor="middle" class="big">${this._w2(m.bat == null ? null : Math.abs(m.bat), false)}</text>
-        <text x="${bx}" y="${y - 54}" text-anchor="middle" class="cap">${this._t("battery")} ${on(m.bat) ? this._t(chg ? "charging" : "discharging") : ""}</text>
+        <text x="${bx}" y="${y - 54 - left.length * 17}" text-anchor="middle" class="cap">${this._t("battery")} ${on(m.bat) ? this._t(chg ? "charging" : "discharging") : ""}</text>
+        ${left.map((s, i) => `<text x="${bx}" y="${y - 54 - (left.length - 1 - i) * 17}" text-anchor="middle" class="cap left">${s}</text>`).join("")}
       </g>` : ""}
     </svg>`;
     const row = n ? `<div class="cons" style="grid-template-columns:repeat(${n},1fr)">${cons.map((q) => `<div class="con ${on(q.p) ? "" : "dim"}"${this._mi(q.id)}><ha-icon icon="${esc(q.icon)}"></ha-icon><span><b>${this._w2(q.p, false)}</b><i>${q.name}</i></span></div>`).join("")}</div>` : "";
     return `<div class="scene">${svg}${row}</div>`;
+  }
+
+  /* ---- battery time ---- */
+  /* The power swings by the minute, so the time is based on the mean of the last ten minutes. */
+  async _loadPower() {
+    const ids = [...new Set([this._config.battery_power, ...this._config.inverters.map((i) => i.battery_power)].filter(Boolean))];
+    if (!ids.length) return;
+    const now = Date.now();
+    const hist = await this._hass.callWS({ type: "history/history_during_period", start_time: new Date(now - AVG).toISOString(), end_time: new Date(now).toISOString(), entity_ids: ids, minimal_response: true, no_attributes: true, significant_changes_only: false }).catch(() => ({}));
+    for (const id of ids) {
+      const rows = (hist[id] || []).map((x) => [(x.lu ?? x.lc) * 1000, parseFloat(x.s)]), last = rows.length ? rows[rows.length - 1][0] : 0;
+      if (rows.length) this._pw[id] = [...rows, ...(this._pw[id] || []).filter((x) => x[0] > last + 1)];
+    }
+    this._render();
+  }
+  /* Mean power over the window, weighted by how long each value stood. */
+  _mean(id) {
+    const s = this._st(id), t = Date.parse(s?.last_updated), now = Date.now(), from = now - AVG;
+    if (!s || !t) return null;
+    const l = (this._pw[id] ||= []);
+    if (!l.length || t > l[l.length - 1][0] + 1) l.push([t, parseFloat(s.state)]);
+    while (l.length > 1 && l[1][0] <= from) l.shift();
+    let sum = 0, dur = 0;
+    l.forEach(([a, v], i) => {
+      const d = (l[i + 1]?.[0] ?? now) - Math.max(a, from);
+      if (d > 0 && Number.isFinite(v)) { sum += v * d; dur += d; }
+    });
+    return dur < 60000 ? null : (sum / dur) * ({ kW: 1000, MW: 1e6 }[this._unit(id)] || 1) * (this._config.invert_battery ? -1 : 1);
+  }
+  /* How long the given batteries last, or take to charge, at the current pace. Returns up to two lines. */
+  _batTime(list, power, mean) {
+    const c = this._config, bats = list.filter((i) => i.battery_soc);
+    // Without size or state of charge of every battery the time would be wrong.
+    if (!bats.length || power == null || bats.some((i) => i.soc == null || !(+i.battery_capacity > 0))) return null;
+    const min = clamp(+(c.battery_min ?? 10) || 0, 0, 99), again = +c.battery_restart || 0;
+    const cap = bats.reduce((a, i) => a + +i.battery_capacity, 0), soc = bats.reduce((a, i) => a + i.soc * i.battery_capacity, 0) / cap;
+    const out = (key, ...a) => { const s = this._t(key, ...a); return { lines: s.split(/[|~]/), text: s.replace("|", " · ").replace("~", " ") }; };
+    if (Math.abs(power) < 5) return soc <= min ? out("b_empty") : null;
+    if (mean == null || (power > 0 && soc <= min) || (power < 0 && soc >= 100)) return null;
+    if (Math.abs(mean) < 5 || mean > 0 !== power > 0) return out("b_flip");
+    const goal = power > 0 ? min : soc < min ? min : soc < again ? again : 100;
+    const kwh = bats.reduce((a, i) => a + Math.max(0, power > 0 ? i.soc - goal : goal - i.soc) * i.battery_capacity, 0) / 100;
+    const h = (kwh * 1000) / Math.abs(mean), at = Date.now() + h * 36e5, pct = `${this._num(goal, 0)} %`;
+    const set = Date.parse(this._st("sun.sun")?.attributes?.next_setting);
+    if (power < 0 && this._sun().up && set && at > set) return out(goal === 100 ? "b_not_full" : "b_not_pct", "", "", pct);
+    const key = power > 0 ? "b_left" : goal === 100 ? "b_full" : "b_pct";
+    if (h > 24) return out(`${key}_long`, "", "", pct);
+    const min5 = Math.max(5, Math.round(h * 12) * 5), half = Math.round(h * 2) / 2;
+    return out(key, min5 < 60 ? `${min5} min` : `${this._num(half, half % 1 ? 1 : 0)} h`, this._time(Math.round(at / 3e5) * 3e5), pct);
   }
 
   /* The three largest consumers right now, highest first; everything else is part of the last tile. */
@@ -432,7 +492,8 @@ class PvFlowCard extends HTMLElement {
       const sw = this._st(i.switch), lim = this._st(i.limit), key = `sw${i.n}`;
       const strings = i.strings.map((s, j) => line(names[s.id] || (i.strings.length > 1 ? this._t("string", j + 1) : this._t("string", "").trim()), ((s.p || 0) / (+i.string_max || 500)) * 100, "pvc", this._w2(s.p, false), s.id)).join("");
       const state = i.bp == null || Math.abs(i.bp) < 5 ? this._t("idle") : `${this._t(i.bp < 0 ? "charging" : "discharging")} ${this._w2(Math.abs(i.bp), false)}`;
-      const bat = i.soc == null ? "" : `<div class="ib">${line(this._t("battery"), i.soc, i.soc <= 10 ? "bad" : "bat", `${this._num(i.soc, 0)} %`, i.battery_soc)}<div class="sub"><span${this._mi(i.battery_power)}>${state}</span>${this._temp(i.bt, i.battery_temperature)}</div></div>`;
+      const time = this._batTime([i], i.bp, this._mean(i.battery_power));
+      const bat = i.soc == null ? "" : `<div class="ib">${line(this._t("battery"), i.soc, i.soc <= 10 ? "bad" : "bat", `${this._num(i.soc, 0)} %`, i.battery_soc)}<div class="sub"><span${this._mi(i.battery_power)}>${state}</span>${this._temp(i.bt, i.battery_temperature)}</div>${time ? `<div class="sub">${time.text}</div>` : ""}</div>`;
       const isOn = sw?.state === "on", avail = sw && !["unavailable", "unknown"].includes(sw.state);
       const swBtn = sw ? `<button class="pill ${isOn ? "on" : ""} ${this._arm === key ? "arm" : ""}" data-act="switch" data-id="${esc(i.switch)}" data-key="${key}" ${avail ? "" : "disabled"}><ha-icon icon="mdi:power"></ha-icon>${this._arm === key ? this._t(isOn ? "confirm_off" : "confirm_on") : avail ? this._t(isOn ? "on" : "off") : this._t("offline")}</button>` : "";
       const lv = this._raw(i.limit), open = this._open === i.n;
@@ -581,7 +642,7 @@ h2{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}h3{margin:0 0 1
 ha-icon{--mdc-icon-size:18px;color:var(--tx2);flex:none;display:inline-flex}
 [data-mi]{cursor:pointer}[data-mi]:focus-visible,button:focus-visible{outline:2px solid var(--home);outline-offset:2px;border-radius:6px}
 .scene svg{display:block;overflow:visible;width:100%;height:auto}
-.scene text{fill:var(--tx);font-variant-numeric:tabular-nums}.big{font-size:22px;font-weight:600;letter-spacing:-.02em}.cap{font-size:13px;fill:var(--tx2)!important}.soc{font-size:16px;font-weight:700;paint-order:stroke;stroke:var(--node);stroke-width:3px}
+.scene text{fill:var(--tx);font-variant-numeric:tabular-nums}.big{font-size:22px;font-weight:600;letter-spacing:-.02em}.cap{font-size:13px;fill:var(--tx2)!important}.left{font-weight:600;fill:var(--tx)!important}.soc{font-size:16px;font-weight:700;paint-order:stroke;stroke:var(--node);stroke-width:3px}
 .trk{fill:none;stroke:var(--trk);stroke-width:5;stroke-linecap:round}.none{fill:none;stroke:none}
 .fl{fill:none;stroke-linecap:round;stroke-dasharray:1px var(--d);animation:fl 1s linear infinite}
 .fl.rev{animation-direction:reverse}
@@ -629,7 +690,7 @@ const E = {
   de: {
     general: "Allgemein", live: "Live-Werte", inverters: "Erzeuger", consumers: "Verbraucher", consumers_help: "Bis zu 10 Verbraucher. Die Karte zeigt immer die drei mit der höchsten Leistung, der größte steht links. Alles andere steckt in „Übriges“.", roof: "Dachplan", roof_help: "Bau das Dach als Raster nach: Feld antippen und ein Modul zuweisen. Felder ohne Modul bleiben auf der Karte leer. Ist gar kein Modul zugewiesen, verteilt die Karte sie selbst.", roof_fill: "Module aus Erzeugern übernehmen", roof_columns: "Felder nebeneinander", roof_rows: "Reihen übereinander", roof_empty: "leer", roof_clear: "Feld leeren", roof_pos: "Reihe {y}, Feld {x}", m_left: "Nach links", m_right: "Nach rechts", m_up: "Nach oben", m_down: "Nach unten", roof_entity: "Modul (leer = Leerfeld)", invert_sun: "Sonne läuft von rechts nach links (Dach von Süden gesehen)", day: "Tageswerte und Ertrag", forecast: "Prognose", savings: "Ersparnis", extras: "Zusatzwerte oben rechts",
     title: "Titel", theme: "Aussehen", theme_dark: "Immer dunkel", theme_auto: "Wie Home Assistant (hell/dunkel)", show_kpis: "Kennzahlen", show_inverters: "Erzeuger", show_history: "Verlauf 24 h", show_balance: "Tagesbilanz", show_forecast: "Prognose", show_savings: "Ersparnis",
-    pv_power: "PV-Leistung gesamt", pv_max: "Maximale PV-Leistung (W)", home_power: "Hausverbrauch", grid_power: "Netzleistung (positiv = Bezug)", invert_grid: "Netz-Vorzeichen umdrehen", battery_power: "Batterieleistung gesamt (positiv = entlädt)", invert_battery: "Batterie-Vorzeichen umdrehen", battery_soc: "Ladestand gesamt (leer = aus Erzeugern berechnet)", autarky: "Autarkie (leer = berechnet)", self_consumption: "Eigenverbrauch (leer = berechnet)",
+    pv_power: "PV-Leistung gesamt", pv_max: "Maximale PV-Leistung (W)", home_power: "Hausverbrauch", grid_power: "Netzleistung (positiv = Bezug)", invert_grid: "Netz-Vorzeichen umdrehen", battery_power: "Batterieleistung gesamt (positiv = entlädt)", invert_battery: "Batterie-Vorzeichen umdrehen", battery_soc: "Ladestand gesamt (leer = aus Erzeugern berechnet)", battery_min: "Entlädt bis (leer = 10 %)", battery_restart: "Entlädt danach wieder ab", autarky: "Autarkie (leer = berechnet)", self_consumption: "Eigenverbrauch (leer = berechnet)",
     name: "Name", power: "Ausgangsleistung", temperature: "Temperatur Wechselrichter", strings: "Module / Strings", string_max: "Max. Leistung je Modul (W)", soc: "Batterie Ladestand", b_power: "Batterie Leistung", b_temp: "Batterie Temperatur", battery_capacity: "Batteriegröße (kWh)", switch: "Schalter", limit: "Ausgangsgrenze (Zahl)", entity: "Entität", icon: "Symbol",
     day_pv: "PV-Ertrag heute", day_home: "Hausverbrauch heute", day_import: "Netzbezug heute", day_export: "Einspeisung heute", day_charge: "Batterie geladen heute", day_discharge: "Batterie entladen heute", month_pv: "PV-Ertrag Monat", total_pv: "PV-Ertrag gesamt", forecast_list: "Prognose je Tag, heute zuerst (bis zu 7)",
     savings_rate: "Ersparnis pro Stunde", savings_day: "Ersparnis heute", savings_month: "Ersparnis Monat", savings_total: "Ersparnis gesamt (auch für die Balken)", savings_average: "Schnitt pro Tag", payback: "Amortisation (%)", payback_days: "Resttage", payback_date: "Amortisationsdatum",
@@ -638,7 +699,7 @@ const E = {
   en: {
     general: "General", live: "Live values", inverters: "Producers", consumers: "Consumers", consumers_help: "Up to 10 consumers. The card always shows the three with the highest power, the largest on the left. Everything else is part of \"Other\".", roof: "Roof plan", roof_help: "Rebuild your roof as a grid: tap a field and assign a module. Fields without a module stay empty on the card. If no module is assigned at all, the card arranges them itself.", roof_fill: "Take modules from producers", roof_columns: "Fields side by side", roof_rows: "Rows", roof_empty: "empty", roof_clear: "Clear field", roof_pos: "Row {y}, field {x}", m_left: "Move left", m_right: "Move right", m_up: "Move up", m_down: "Move down", roof_entity: "Module (empty = empty field)", invert_sun: "Sun moves from right to left (roof seen from the south)", day: "Daily values and yield", forecast: "Forecast", savings: "Savings", extras: "Extra values top right",
     title: "Title", theme: "Appearance", theme_dark: "Always dark", theme_auto: "Follow Home Assistant", show_kpis: "Key figures", show_inverters: "Producers", show_history: "24 h history", show_balance: "Daily balance", show_forecast: "Forecast", show_savings: "Savings",
-    pv_power: "Total PV power", pv_max: "Maximum PV power (W)", home_power: "Home consumption", grid_power: "Grid power (positive = import)", invert_grid: "Invert grid sign", battery_power: "Total battery power (positive = discharging)", invert_battery: "Invert battery sign", battery_soc: "Total state of charge (empty = computed from producers)", autarky: "Self-sufficiency (empty = computed)", self_consumption: "Self-consumption (empty = computed)",
+    pv_power: "Total PV power", pv_max: "Maximum PV power (W)", home_power: "Home consumption", grid_power: "Grid power (positive = import)", invert_grid: "Invert grid sign", battery_power: "Total battery power (positive = discharging)", invert_battery: "Invert battery sign", battery_soc: "Total state of charge (empty = computed from producers)", battery_min: "Discharges down to (empty = 10 %)", battery_restart: "Discharges again from", autarky: "Self-sufficiency (empty = computed)", self_consumption: "Self-consumption (empty = computed)",
     name: "Name", power: "Output power", temperature: "Inverter temperature", strings: "Panels / strings", string_max: "Max. power per panel (W)", soc: "Battery state of charge", b_power: "Battery power", b_temp: "Battery temperature", battery_capacity: "Battery size (kWh)", switch: "Switch", limit: "Output limit (number)", entity: "Entity", icon: "Icon",
     day_pv: "PV yield today", day_home: "Consumption today", day_import: "Import today", day_export: "Export today", day_charge: "Battery charged today", day_discharge: "Battery discharged today", month_pv: "PV yield this month", total_pv: "PV yield total", forecast_list: "Forecast per day, today first (up to 7)",
     savings_rate: "Savings per hour", savings_day: "Savings today", savings_month: "Savings this month", savings_total: "Savings total (also for the bars)", savings_average: "Daily average", payback: "Payback (%)", payback_days: "Days left", payback_date: "Payback date",
@@ -647,6 +708,7 @@ const E = {
 };
 const sensor = (name, device_class) => ({ name, selector: { entity: { filter: [{ domain: ["sensor", "input_number", "number"], ...(device_class && { device_class }) }] } } });
 const watt = (name) => ({ name, selector: { number: { min: 0, max: 100000, step: 10, mode: "box", unit_of_measurement: "W" } } });
+const percent = (name) => ({ name, selector: { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } } });
 const pair = (...schema) => ({ type: "grid", name: "", schema });
 const bool = (name) => ({ name, default: true, selector: { boolean: {} } });
 const SHOW = ["kpis", "inverters", "history", "balance", "forecast", "savings"];
@@ -672,7 +734,7 @@ class PvFlowCardEditor extends HTMLElement {
         { name: "invert_sun", selector: { boolean: {} } },
         pair(...SHOW.map((s) => bool(`show_${s}`))),
       ] },
-      { key: "live", icon: "mdi:flash", schema: [sensor("pv_power", "power"), watt("pv_max"), sensor("home_power", "power"), sensor("grid_power", "power"), { name: "invert_grid", selector: { boolean: {} } }, sensor("battery_power", "power"), { name: "invert_battery", selector: { boolean: {} } }, sensor("battery_soc"), sensor("autarky"), sensor("self_consumption", "power")] },
+      { key: "live", icon: "mdi:flash", schema: [sensor("pv_power", "power"), watt("pv_max"), sensor("home_power", "power"), sensor("grid_power", "power"), { name: "invert_grid", selector: { boolean: {} } }, sensor("battery_power", "power"), { name: "invert_battery", selector: { boolean: {} } }, sensor("battery_soc"), pair(percent("battery_min"), percent("battery_restart")), sensor("autarky"), sensor("self_consumption", "power")] },
       { key: "inverters", icon: "mdi:solar-panel", list: true, title: (i) => i.name, schema: [
         { name: "name", selector: { text: {} } }, sensor("power", "power"),
         { name: "strings", selector: { entity: { multiple: true, filter: [{ domain: "sensor", device_class: "power" }] } } }, watt("string_max"), sensor("temperature", "temperature"),

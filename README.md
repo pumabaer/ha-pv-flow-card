@@ -21,6 +21,7 @@ The pictures show made-up demo data.
 
 - **Energy flow:** The sun moves across the sky with the time of day, at night the moon and the next sunrise appear. Every panel or string on the roof lights up according to its power: pale orange at low power, rich yellow from 60 % of its maximum. The dots show where the power is flowing, and the more power, the more dots: grid, battery and the three largest consumers out of up to ten, the rest is shown as "Other".
 - **Key figures:** Yield compared to the forecast, self-sufficiency, self-consumption and today's savings.
+- **Battery time:** How long the battery lasts or takes to charge: first to the minimum, then to the restart level, then to 100 %. It uses the mean power of the last ten minutes, so it is an estimate. Each battery needs its `battery_capacity`.
 - **Producers:** Any number of inverters with output, panels, temperature and battery. Optionally with an on/off switch and a slider for the output limit.
 - **History:** Solar, home and battery over the last 24 hours, with values when you point at it.
 - **Daily balance:** Own and grid power, export, battery charged and discharged, yield of the month and in total.
@@ -102,6 +103,8 @@ extras:
 | `grid_power` / `invert_grid` | Grid power, positive = import / `true` flips the sign |
 | `battery_power` / `invert_battery` | Battery power, positive = discharging / `true` flips the sign, also for the producers |
 | `battery_soc` | Total state of charge (empty = calculated from the producers, weighted by `battery_capacity`) |
+| `battery_min` | State of charge in % at which the battery stops discharging (default 10), for the remaining time |
+| `battery_restart` | State of charge in % from which it discharges again after being empty, e.g. 15 (empty = not shown) |
 | `autarky` / `self_consumption` | Self-sufficiency in % / self-consumption as power (empty = calculated) |
 | `extras` | Values at the top right: `entity`, `name`, `icon` |
 | `show_kpis`, `show_inverters`, `show_history`, `show_balance`, `show_forecast`, `show_savings` | `false` hides the section |
@@ -232,6 +235,7 @@ Die Bilder zeigen erfundene Beispieldaten.
 
 - **Energiefluss:** Die Sonne wandert mit der Tageszeit über den Himmel, nachts erscheinen Mond und nächster Sonnenaufgang. Jedes Modul oder jeder String auf dem Dach leuchtet je nach Leistung: zartes Orange bei wenig Leistung, sattes Gelb ab 60 % des Maximums. Die Punkte zeigen, wohin der Strom fließt, und je mehr Leistung, desto mehr Punkte: Netz, Speicher und die drei größten von bis zu zehn Verbrauchern, der Rest steht als „Übriges“ da.
 - **Kennzahlen:** Ertrag gegen Prognose, Autarkie, Eigenverbrauch und heute gespart.
+- **Restzeit des Speichers:** Wie lange der Speicher noch hält oder lädt: erst bis zum Minimum, dann bis zur Wiederanlauf-Grenze, dann bis 100 %. Gerechnet wird mit der mittleren Leistung der letzten zehn Minuten, es ist also eine Schätzung. Jeder Speicher braucht dafür seine `battery_capacity`.
 - **Erzeuger:** Beliebig viele Wechselrichter mit Leistung, Modulen, Temperatur und Speicher. Auf Wunsch mit Schalter und Schieberegler für die Ausgangsgrenze.
 - **Verlauf:** Sonne, Haus und Speicher der letzten 24 Stunden, mit Werten beim Zeigen auf die Kurve.
 - **Tagesbilanz:** Eigener Strom und Netzstrom, Einspeisung, Speicher geladen und entladen, Ertrag im Monat und gesamt.
@@ -313,6 +317,8 @@ extras:
 | `grid_power` / `invert_grid` | Netzleistung, positiv = Bezug / `true` dreht das Vorzeichen um |
 | `battery_power` / `invert_battery` | Batterieleistung, positiv = entlädt / `true` dreht das Vorzeichen um, auch bei den Erzeugern |
 | `battery_soc` | Ladestand gesamt (leer = aus den Erzeugern berechnet, gewichtet nach `battery_capacity`) |
+| `battery_min` | Ladestand in %, bei dem der Speicher aufhört zu entladen (Standard 10), für die Restzeit |
+| `battery_restart` | Ladestand in %, ab dem er nach „leer“ wieder entlädt, z. B. 15 (leer = wird nicht angezeigt) |
 | `autarky` / `self_consumption` | Autarkie in % / Eigenverbrauch als Leistung (leer = berechnet) |
 | `extras` | Werte oben rechts: `entity`, `name`, `icon` |
 | `show_kpis`, `show_inverters`, `show_history`, `show_balance`, `show_forecast`, `show_savings` | `false` blendet den Bereich aus |
