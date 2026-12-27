@@ -156,6 +156,63 @@ Only modules listed in the plan are drawn on the roof.
 
 Power may be in W, kW or MW, energy in Wh, kWh or MWh. The 24-hour history uses the statistics; sensors without statistics are read from the normal history.
 
+### Second card: PV Detail Card
+
+The same file also brings `pv-detail-card`. It shows the technology behind it: every panel on top, below it the inverters with efficiency and loss, then battery or metering plug, and the home at the bottom. The arrows show the current direction and get thicker with more power.
+Tapping an inverter opens its energy balance, the loss per month, temperatures and more values.
+
+![PV Detail Card](images/detail.webp)
+
+<details><summary>On the phone</summary>
+
+![PV Detail Card on the phone](images/detail-mobile.webp)
+
+</details>
+
+```yaml
+type: custom:pv-detail-card
+title: PV overview
+grid_power: sensor.grid_power
+devices:
+  - name: Roof
+    modules:
+      - {name: top left, power: sensor.string_1_power, voltage: sensor.string_1_voltage, current: sensor.string_1_current}
+      - {name: top right, power: sensor.string_2_power}
+    power: sensor.inverter_ac_power
+    temperature: sensor.inverter_temperature
+    battery_soc: sensor.battery_soc
+    battery_power: sensor.battery_power
+    battery_capacity: 5.12
+    pv_energy: sensor.pv_energy_total
+    export_energy: sensor.ac_export_total
+    import_energy: sensor.ac_import_total
+  - name: Balcony
+    modules:
+      - {name: right, power: sensor.balcony_panel_power}
+    power: sensor.balcony_plug_power
+    switch: switch.balcony_plug
+    pv_energy: sensor.balcony_pv_total
+    export_energy: sensor.balcony_plug_total
+```
+
+| Option | Meaning |
+|---|---|
+| `title`, `theme`, `show_kpis` | Heading / `dark` or `auto` / `false` hides the key figures |
+| `grid_power` / `invert_grid` | Power at the house meter, positive = import / flips the sign |
+| `invert_battery` | `true` if your battery sensors report charging as positive |
+| `devices` | List of inverters with the options below, plus `name` |
+| `modules` | List of `name`, `power`, `voltage`, `current` |
+| `power` / `invert_power` | AC output, negative = the device draws power / flips the sign. Behind a metering plug, use the plug's value |
+| `temperature` / `inverter_power` | Inverter temperature / the output the inverter reports itself, only shown for comparison |
+| `battery_soc`, `battery_power`, `battery_capacity` | State of charge, power (positive = discharging) and size in kWh |
+| `battery_temp_min` / `battery_temp_max`, `cell_min` / `cell_max`, `battery_health` | Coldest and warmest cell, lowest and highest cell voltage, health |
+| `switch`, `plug_temperature`, `plug_name` | Metering plug: on/off (display only), temperature and name |
+| `pv_energy`, `export_energy`, `import_energy` | Total counters in kWh with long-term statistics: panel yield, delivered to the home, drawn from the home. They feed the balance and the losses |
+| `problems` / `extras` | Warning sensors, shown when `on` / more values: `entity`, `name` |
+
+**How the loss is calculated:** Live it is panels + battery − AC output. Over a period it is panels + drawn power − delivered power − what stayed in the battery (from the state of charge and `battery_capacity`), so it includes the devices' own use. Sensors that update at different times make the live value jump a little while clouds pass.
+If a large counter briefly reports 0, Home Assistant counts its whole reading again; the card detects such jumps for counters above 100 kWh.
+
 ---
 
 ## Deutsch
@@ -309,3 +366,60 @@ Auf dem Dach erscheinen nur die Module aus dem Plan.
 | `payback` / `payback_days` / `payback_date` | Amortisation in % / Resttage / Datum |
 
 Leistungen dürfen in W, kW oder MW kommen, Energien in Wh, kWh oder MWh. Der 24-Stunden-Verlauf nutzt die Statistik; Sensoren ohne Statistik kommen aus dem normalen Verlauf.
+
+### Zweite Karte: PV Detail Card
+
+In derselben Datei steckt auch `pv-detail-card`. Sie zeigt die Technik dahinter: oben jedes Modul einzeln, darunter die Wechselrichter mit Wirkungsgrad und Verlust, dann Speicher oder Messdose und ganz unten das Haus. Die Pfeile zeigen die aktuelle Richtung und werden mit mehr Leistung dicker.
+Ein Tipp auf einen Wechselrichter öffnet Energiebilanz, Verlust je Monat, Temperaturen und weitere Werte.
+
+![PV Detail Card](images/detail.webp)
+
+<details><summary>Auf dem Handy</summary>
+
+![PV Detail Card auf dem Handy](images/detail-mobile.webp)
+
+</details>
+
+```yaml
+type: custom:pv-detail-card
+title: PV Übersicht
+grid_power: sensor.netzleistung
+devices:
+  - name: Dach
+    modules:
+      - {name: oben links, power: sensor.string_1_power, voltage: sensor.string_1_voltage, current: sensor.string_1_current}
+      - {name: oben rechts, power: sensor.string_2_power}
+    power: sensor.inverter_ac_power
+    temperature: sensor.inverter_temperature
+    battery_soc: sensor.battery_soc
+    battery_power: sensor.battery_power
+    battery_capacity: 5.12
+    pv_energy: sensor.pv_energy_total
+    export_energy: sensor.ac_export_total
+    import_energy: sensor.ac_import_total
+  - name: Balkon
+    modules:
+      - {name: rechts, power: sensor.balcony_panel_power}
+    power: sensor.balcony_plug_power
+    switch: switch.balcony_plug
+    pv_energy: sensor.balcony_pv_total
+    export_energy: sensor.balcony_plug_total
+```
+
+| Option | Bedeutung |
+|---|---|
+| `title`, `theme`, `show_kpis` | Überschrift / `dark` oder `auto` / `false` blendet die Kennzahlen aus |
+| `grid_power` / `invert_grid` | Leistung am Hauszähler, positiv = Bezug / dreht das Vorzeichen um |
+| `invert_battery` | `true`, wenn deine Batteriesensoren beim Laden positiv sind |
+| `devices` | Liste der Wechselrichter mit den Optionen darunter, dazu `name` |
+| `modules` | Liste aus `name`, `power`, `voltage`, `current` |
+| `power` / `invert_power` | AC-Ausgang, negativ = das Gerät zieht Strom / dreht das Vorzeichen um. Hinter einer Messdose am besten deren Wert nehmen |
+| `temperature` / `inverter_power` | Temperatur des Wechselrichters / sein selbst gemeldeter Ausgang, nur zum Vergleich |
+| `battery_soc`, `battery_power`, `battery_capacity` | Ladestand, Leistung (positiv = entlädt) und Größe in kWh |
+| `battery_temp_min` / `battery_temp_max`, `cell_min` / `cell_max`, `battery_health` | Kälteste und wärmste Zelle, kleinste und größte Zellspannung, Gesundheit |
+| `switch`, `plug_temperature`, `plug_name` | Messdose: an/aus (nur Anzeige), Temperatur und Name |
+| `pv_energy`, `export_energy`, `import_energy` | Gesamtzähler in kWh mit Langzeitstatistik: Ertrag der Module, ins Haus abgegeben, aus dem Haus bezogen. Daraus entstehen Bilanz und Verluste |
+| `problems` / `extras` | Warnmelder, erscheinen bei `on` / weitere Werte: `entity`, `name` |
+
+**So entsteht der Verlust:** Live ist er Module + Speicher − AC-Ausgang. Über einen Zeitraum ist er Module + bezogener Strom − abgegebener Strom − was im Speicher geblieben ist (aus Ladestand und `battery_capacity`), der Eigenverbrauch der Geräte steckt also mit drin. Weil Sensoren zu verschiedenen Zeiten melden, schwankt der Live-Wert bei ziehenden Wolken etwas.
+Meldet ein großer Zähler kurz 0, zählt Home Assistant seinen ganzen Stand noch einmal; bei Zählern über 100 kWh erkennt die Karte solche Sprünge.

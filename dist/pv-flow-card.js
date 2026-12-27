@@ -2,7 +2,7 @@
  * PV Flow Card – one card for a whole PV system in Home Assistant.
  * No build step, no dependencies. Configure it in the UI editor.
  */
-const VERSION = "2026.12.4";
+const VERSION = "2026.12.5";
 
 /* ------------------------------------------------------------------ i18n */
 const I18N = {
@@ -811,4 +811,378 @@ if (!customElements.get("pv-flow-card")) {
   window.customCards = window.customCards || [];
   window.customCards.push({ type: "pv-flow-card", name: "PV Flow Card", description: "Photovoltaik auf einen Blick: Fluss, Erzeuger, Speicher, Verlauf, Prognose und Ersparnis", preview: true, documentationURL: "https://github.com/pumabaer/ha-pv-flow-card" });
   console.info(`%c PV-FLOW-CARD %c ${VERSION} `, "background:#d18f00;color:#fff;border-radius:3px 0 0 3px", "background:#0e1526;color:#fff;border-radius:0 3px 3px 0");
+}
+
+/* ====================================================================
+ * PV Detail Card – every module, inverter and battery with its losses.
+ * Second card in this file. It only borrows helpers from the card above.
+ * ==================================================================== */
+const D_I18N = {
+  de: {
+    modules: "Module", module: "Modul {0}", to_bat: "In die Speicher", from_bat: "Aus den Speichern", to_house: "Ins Haus", from_house: "Aus dem Netz", loss: "Verlust", eff: "Wirkungsgrad", battery: "Speicher",
+    charging: "lädt {0}", discharging: "gibt {0} ab", idle: "ruht", cells: "Zellen {0} V", plug: "Messdose", on: "an", off: "aus", into: "ins Haus", surplus: "PV-Überschuss", from_grid: "aus dem Netz", from_home: "aus dem Hausnetz",
+    house: "Hausnetz", rest: "{0} bleiben fürs Haus", draw: "{0} ziehen die Speicher", nothing: "gerade kein PV-Strom", meter_in: "Hauszähler: {0} Bezug", meter_out: "Hauszähler: {0} Einspeisung", details: "Details", close: "Schließen",
+    today: "Heute", month: "Monat", year: "Jahr", total: "Gesamt", balance: "Energiebilanz", b_pv: "Module", b_in: "+ über AC geladen", b_out: "− ins Haus", b_store: "− im Speicher geblieben", b_unstore: "+ aus dem Speicherstand", b_loss: "= Verlust und Eigenverbrauch", b_share: "{0} vom Eingang",
+    monthly: "Verlust je Monat (kWh)", temps: "Temperaturen", values: "Weitere Werte", t_inv: "Wechselrichter", t_min: "Speicher, kälteste Zelle", t_max: "Speicher, wärmste Zelle", t_plug: "Messdose", v_own: "Wechselrichter meldet", v_health: "Batterie-Gesundheit", v_spread: "Zellen auseinander", loading: "Lade Statistik …", no_data: "Noch keine Statistik vorhanden", no_soc: "Ohne den Speicherstand gerechnet.", problem: "Meldung: {0}", setup: "Öffne den Editor und lege deine Geräte an.",
+  },
+  en: {
+    modules: "Panels", module: "Panel {0}", to_bat: "Into batteries", from_bat: "From batteries", to_house: "To the home", from_house: "From the grid", loss: "Loss", eff: "Efficiency", battery: "Battery",
+    charging: "charging {0}", discharging: "giving {0}", idle: "idle", cells: "Cells {0} V", plug: "Metering plug", on: "on", off: "off", into: "to the home", surplus: "PV surplus", from_grid: "from the grid", from_home: "from the home",
+    house: "Home circuit", rest: "{0} left for the home", draw: "Batteries draw {0}", nothing: "no PV power right now", meter_in: "House meter: {0} import", meter_out: "House meter: {0} export", details: "Details", close: "Close",
+    today: "Today", month: "Month", year: "Year", total: "Total", balance: "Energy balance", b_pv: "Panels", b_in: "+ charged via AC", b_out: "− to the home", b_store: "− kept in the battery", b_unstore: "+ taken from the battery level", b_loss: "= Loss and own use", b_share: "{0} of the input",
+    monthly: "Loss per month (kWh)", temps: "Temperatures", values: "More values", t_inv: "Inverter", t_min: "Battery, coldest cell", t_max: "Battery, warmest cell", t_plug: "Metering plug", v_own: "Inverter reports", v_health: "Battery health", v_spread: "Cell difference", loading: "Loading statistics …", no_data: "No statistics yet", no_soc: "Calculated without the battery level.", problem: "Notice: {0}", setup: "Open the editor and add your devices.",
+  },
+};
+const D_RANGES = ["today", "month", "year", "total"];
+const D_IDLE = 5; // W: below this nothing really flows
+
+/* Counters that briefly report 0 make Home Assistant count their whole reading again.
+ * If a large counter carries on where it was, trust the reading instead of the jump. */
+const counterChange = (row, prev) => {
+  const c = row.change ?? 0, d = prev?.state == null || row.state == null ? null : row.state - prev.state;
+  return d != null && d >= 0 && prev.state >= 100 && c - d >= 0.9 * prev.state ? d : c;
+};
+
+class PvDetailCard extends PvFlowCard {
+  static getConfigElement() { return document.createElement("pv-detail-card-editor"); }
+  static getStubConfig() { return { title: "PV Übersicht", theme: "dark", devices: [] }; }
+
+  constructor() {
+    super();
+    this.shadowRoot.querySelector("style").textContent = CSS + D_CSS;
+    this._root.classList.add("det");
+    this._cache = {};
+    this._range = "today";
+  }
+
+  setConfig(config) {
+    if (!config) throw new Error("Invalid configuration");
+    const list = (v) => (Array.isArray(v) ? v : []);
+    const obj = (k) => (i) => (typeof i === "string" ? { [k]: i } : i);
+    this._config = {
+      ...config,
+      devices: list(config.devices).filter(Boolean).map((d) => ({ ...d, modules: list(d.modules).filter(Boolean).map(obj("power")), extras: list(d.extras).filter(Boolean).map(obj("entity")), problems: list(d.problems).filter(Boolean) })),
+    };
+    this._ids = [...collectEntities(this._config)];
+    this._last = null;
+    this._cache = {};
+    if (this._open >= this._config.devices.length) this._open = null;
+    if (this._hass) this._render();
+  }
+
+  getCardSize() { return 10; }
+  _t(key, ...a) {
+    const lang = (this._hass?.locale?.language || this._hass?.language || "en").split("-")[0];
+    return a.reduce((s, v, i) => s.replace(`{${i}}`, v), (D_I18N[lang] || D_I18N.en)[key]);
+  }
+  _onHover() {}
+  _hideTip() {}
+  _onSlide() {}
+  _loadStats() { if (this._open != null && this._config?.devices[this._open]) this._load(this._open); }
+
+  _onClick(e) {
+    const el = e.target.closest("[data-mi],[data-open],[data-range]");
+    if (!el) return;
+    if (el.dataset.mi) { this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: el.dataset.mi } })); return; }
+    if (el.dataset.range) this._range = el.dataset.range;
+    else { const n = +el.dataset.open; this._open = this._open === n ? null : n; this._loadStats(); }
+    this._render();
+  }
+
+  /* ---- live values ---- */
+  _model() {
+    const c = this._config;
+    const devs = c.devices.map((d, n) => {
+      const mods = d.modules.map((m, i) => ({ ...m, name: m.name || this._t("module", i + 1), w: this._power(m.power), v: this._raw(m.voltage), a: this._raw(m.current) }));
+      const pv = mods.some((m) => m.w != null) ? mods.reduce((a, m) => a + (m.w || 0), 0) : null;
+      const sign = c.invert_battery ? -1 : 1;
+      const bat = d.battery_power ? this._power(d.battery_power) : null;
+      const b = bat == null ? null : bat * sign; // positive = discharging
+      const p = this._power(d.power), ac = p == null ? null : p * (d.invert_power ? -1 : 1); // negative = drawing
+      const hasBat = !!(d.battery_soc || d.battery_power);
+      const known = pv != null && ac != null && (b != null || !d.battery_power);
+      const inn = known ? pv + Math.max(b || 0, 0) + Math.max(-ac, 0) : null;
+      let loss = known ? pv + (b || 0) - ac : null;
+      // Sensors report at different moments; a small minus is noise, a large one means the values do not fit together.
+      if (loss != null && loss < 0) loss = -loss <= Math.max(5, inn * 0.05) ? 0 : null;
+      return { ...d, n, name: d.name || `${n + 1}`, mods, pv, b, ac, hasBat, inn, loss, eff: loss != null && inn >= 2 * D_IDLE ? (1 - loss / inn) * 100 : null, soc: this._raw(d.battery_soc), alarms: d.problems.filter((id) => this._st(id)?.state === "on") };
+    });
+    const sum = (k, l = devs) => (l.some((d) => d[k] != null) ? l.reduce((a, d) => a + (d[k] || 0), 0) : null);
+    const pv = sum("pv"), bat = sum("b"), ac = sum("ac");
+    const ok = devs.filter((d) => d.loss != null), loss = sum("loss", ok);
+    const inn = ok.length ? sum("pv", ok) + Math.max(sum("b", ok) || 0, 0) + Math.max(-sum("ac", ok), 0) : null;
+    let grid = this._power(c.grid_power);
+    if (grid != null && c.invert_grid) grid = -grid;
+    return { devs, pv, bat, ac, loss, inn, grid };
+  }
+
+  /* Where does the power come from that a battery inverter draws? */
+  _source(d, m) {
+    const others = m.devs.reduce((a, o) => a + (o === d ? 0 : Math.max(o.ac || 0, 0)), 0), need = -d.ac;
+    if (m.grid == null) return this._t(others >= need ? "surplus" : "from_home");
+    return this._t(m.grid < need * 0.25 && others > 0 ? "surplus" : m.grid >= need * 0.75 ? "from_grid" : "from_home");
+  }
+
+  /* ---- statistics, only for the opened device ---- */
+  _dayKey(ms) { return new Intl.DateTimeFormat("en-CA", { timeZone: this._hass.config?.time_zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms); }
+  async _load(n) {
+    const old = this._cache[n];
+    if (old && (old.busy || Date.now() - old.at < 290000)) return;
+    const d = this._config.devices[n], cache = this._cache;
+    const ids = { pv: d.pv_energy, out: d.export_energy, in: d.import_energy };
+    const wanted = Object.values(ids).filter(Boolean);
+    const entry = { at: Date.now(), busy: true, data: old?.data };
+    cache[n] = entry;
+    if (!ids.pv || !ids.out) { entry.busy = false; return; }
+    const ws = (start, period, statistic_ids, types, end) => this._hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(start).toISOString(), ...(end && { end_time: new Date(end).toISOString() }), statistic_ids, period, types, units: { energy: "kWh" } });
+    try {
+      const days = await ws(new Date(2000, 0, 1), "day", wanted, ["change", "state"]);
+      const today = this._dayKey(Date.now()), slot = {}, starts = {};
+      // Counters rarely start on the same day. Only compare from the first full day that all of them have.
+      const since = Math.max(...wanted.map((id) => days[id]?.[0]?.start ?? Infinity));
+      const add = (key, kind, v) => { (slot[key] = slot[key] || { pv: 0, in: 0, out: 0 })[kind] += v; };
+      for (const [kind, id] of Object.entries(ids)) {
+        if (!id) continue;
+        let prev;
+        for (const r of days[id] || []) {
+          if (r.start <= since) { prev = r; continue; }
+          const k = this._dayKey(r.start), v = Math.max(0, counterChange(r, prev)); prev = r;
+          for (const key of [k === today && "today", k.slice(0, 4) === today.slice(0, 4) && "year", k.slice(0, 7), "total"]) if (key) { add(key, kind, v); starts[key] = Math.min(starts[key] ?? Infinity, r.start); }
+        }
+        // The statistics lag up to an hour behind; add what the counter gained since.
+        const live = this._energy(id), more = live != null && prev?.state != null ? live - prev.state : 0;
+        const extra = more > 0 && more < 50 ? more : 0;
+        if (Number.isFinite(since)) for (const key of ["today", "year", today.slice(0, 7), "total"]) add(key, kind, extra);
+      }
+      // How much of it is simply still in the battery? Compare the level at both ends.
+      const cap = +d.battery_capacity || 0, soc = this._raw(d.battery_soc), needSoc = !!(d.battery_soc && cap);
+      if (needSoc) {
+        const keys = Object.keys(starts).sort(), at = {};
+        await Promise.all(keys.map(async (k) => {
+          const r = await ws(starts[k], "hour", [d.battery_soc], ["mean"], starts[k] + 3 * 36e5).catch(() => ({}));
+          at[k] = r[d.battery_soc]?.[0]?.mean ?? null;
+        }));
+        const ms = keys.filter((k) => /^\d{4}-/.test(k));
+        keys.forEach((k) => { const next = ms[ms.indexOf(k) + 1], end = ms.includes(k) && next ? at[next] : soc; slot[k].store = at[k] == null || end == null ? null : (end - at[k]) / 100 * cap; });
+      }
+      for (const s of Object.values(slot)) { s.input = s.pv + s.in; s.loss = Math.max(0, s.input - s.out - (s.store || 0)); s.noSoc = needSoc && s.store == null; }
+      entry.data = { slot, months: Object.keys(slot).filter((k) => /^\d{4}-/.test(k) && slot[k].input >= 0.5).sort().slice(-6), month: today.slice(0, 7) };
+    } catch (_) { /* no recorder or no access: the panel says so */ }
+    entry.busy = false;
+    if (cache === this._cache) this._render();
+  }
+
+  /* ---- view ---- */
+  _flow(color, w, up, cls = "") {
+    const idle = w == null || Math.abs(w) < D_IDLE;
+    return `<i class="fw ${cls}${idle ? " idle" : ""}${up ? " up" : ""}" style="--c:var(--${color});--w:${idle ? 2 : r1(clamp(2 + Math.abs(w) / 160, 2, 10))}px"></i>`;
+  }
+  _btn(id, cls, html, label) { return id ? `<button type="button" class="${cls}" data-mi="${esc(id)}"${label ? ` aria-label="${esc(label)}"` : ""}>${html}</button>` : `<div class="${cls}">${html}</div>`; }
+  _pct(v) { return v == null ? "–" : `${this._num(v, 0)} %`; }
+  _pair(a, b, d) { return a == null && b == null ? "" : a == null || b == null || a === b ? this._num(a ?? b, d) : `${this._num(a, d)} – ${this._num(b, d)}`; }
+
+  _units(d) { return Math.max(1, d.mods.length, d.hasBat ? 2 : 1); }
+
+  _device(d, m) {
+    const mods = d.mods.map((q) => `<div class="mc">${this._btn(q.power, `mod${q.w == null || q.w < D_IDLE ? " dark" : ""}`, `<span>${esc(q.name)}</span><b>${this._w2(q.w, false)}</b><span>${[q.v != null && `${this._num(q.v, 1)} V`, q.a != null && `${this._num(q.a, 1)} A`].filter(Boolean).join(" · ") || "&nbsp;"}</span>`)}${this._flow("pvc", q.w)}</div>`).join("");
+    const temp = this._raw(d.temperature), open = this._open === d.n;
+    const inv = `<button type="button" class="ivt${open ? " open" : ""}" data-open="${d.n}" aria-expanded="${open}"><span class="r"><b>${esc(d.name)}</b><span>${temp == null ? "" : `${this._num(temp, 1)} °C`}</span></span><span class="r"><b class="xl">${this._pct(d.eff)}</b><b class="mid">${this._w2(d.loss, false)}</b></span><span class="r s"><span>${this._t("eff")}</span><span><u></u>${this._t("loss")}</span></span>${d.alarms.map((id) => `<span class="al">${this._t("problem", this._name(id))}</span>`).join("")}<span class="more">${this._t(open ? "close" : "details")}<ha-icon icon="mdi:chevron-${open ? "up" : "down"}"></ha-icon></span></button>`;
+    const up = d.ac != null && d.ac < 0;
+    const lane = `<div class="lane">${this._flow("home", d.ac, up, "full")}${this._btn(d.power, "ll", `<b>${this._w2(d.ac == null ? null : Math.abs(d.ac), false)}</b><span>${d.ac == null || Math.abs(d.ac) < D_IDLE ? this._t("idle") : up ? this._source(d, m) : this._t("into")}</span>`)}</div>`;
+    let low;
+    if (d.hasBat) {
+      const t = this._pair(this._raw(d.battery_temp_min), this._raw(d.battery_temp_max), 1), z = this._pair(this._raw(d.cell_min), this._raw(d.cell_max), 3);
+      const state = d.b == null ? "" : Math.abs(d.b) < D_IDLE ? this._t("idle") : this._t(d.b > 0 ? "discharging" : "charging", this._w2(Math.abs(d.b), false));
+      low = `<div class="low two"><div class="col">${this._flow("bat", d.b, d.b > 0)}${this._btn(d.battery_soc || d.battery_power, "sto", `<span class="cel"><i style="height:${clamp(d.soc ?? 0, 0, 100)}%"></i></span><span class="tx"><span>${this._t("battery")}${d.battery_capacity ? ` ${this._num(+d.battery_capacity, 2)} kWh` : ""}</span><b class="xl">${this._pct(d.soc)}</b><span class="hi">${state}</span>${t ? `<span>${t} °C</span>` : ""}${z ? `<span>${this._t("cells", z)}</span>` : ""}</span>`)}</div>${lane}</div>`;
+    } else if (d.switch || d.plug_temperature) {
+      const t = this._raw(d.plug_temperature), s = this._st(d.switch)?.state;
+      low = `<div class="low col">${this._flow("home", d.ac, up)}${this._btn(d.power, "plg", `<span>${esc(d.plug_name || this._t("plug"))}</span><b class="xl">${this._w2(d.ac, false)}</b><span class="hi">${[s === "on" || s === "off" ? this._t(s) : "", t == null ? "" : `${this._num(t, 1)} °C`].filter(Boolean).join(" · ")}</span>`)}${this._flow("home", d.ac, up)}</div>`;
+    } else low = `<div class="low">${lane}</div>`;
+    return `<div class="dev" data-k="d${d.n}" style="--n:${this._units(d)}"><div class="mods">${mods}</div>${inv}${low}</div>`;
+  }
+
+  _detail(d) {
+    const s = this._cache[d.n], data = s?.data, now = data?.slot[this._range === "month" ? data.month : this._range];
+    const kwh = (v) => `${this._num(v, Math.abs(v) >= 100 ? 0 : 2)} kWh`;
+    const row = (k, v, cls = "") => `<tr class="${cls}"><td>${this._t(k)}</td><td>${kwh(v)}</td></tr>`;
+    let bal = "", bars = "";
+    if (d.pv_energy && d.export_energy) {
+      bal = `<div class="bx"><h3>${this._t("balance")}</h3><div class="tabs">${D_RANGES.map((r) => `<button type="button" data-range="${r}" aria-pressed="${r === this._range}">${this._t(r)}</button>`).join("")}</div>${now ? `<table>${row("b_pv", now.pv)}${d.import_energy ? row("b_in", now.in) : ""}${row("b_out", now.out)}${now.store ? row(now.store > 0 ? "b_store" : "b_unstore", Math.abs(now.store)) : ""}${row("b_loss", now.loss, "sum")}</table><p>${now.input >= 0.05 ? this._t("b_share", this._pct(now.loss / now.input * 100)) : ""}${now.noSoc ? ` ${this._t("no_soc")}` : ""}</p>` : `<p>${this._t(!s || s.busy ? "loading" : "no_data")}</p>`}</div>`;
+      if (data?.months.length) {
+        const pct = data.months.map((k) => data.slot[k].loss / data.slot[k].input * 100), max = Math.max(20, ...pct);
+        const label = (k) => new Intl.DateTimeFormat(this._lang(), { month: "short", timeZone: "UTC" }).format(Date.parse(`${k}-15`));
+        bars = `<div class="bx"><h3>${this._t("monthly")}</h3><div class="mb">${data.months.map((k, i) => `<div title="${esc(`${label(k)}: ${kwh(data.slot[k].loss)} / ${kwh(data.slot[k].input)}`)}"><b>${this._pct(pct[i])}</b><span class="bh"><i style="height:${r1(pct[i] / max * 100)}%"></i></span><span>${label(k)}</span><span>${this._num(data.slot[k].loss, 1)}</span></div>`).join("")}</div></div>`;
+      }
+    }
+    const isT = (id) => this._unit(id) === "°C" || this._unit(id) === "°F";
+    const temps = [["t_inv", d.temperature], ["t_min", d.battery_temp_min], ["t_max", d.battery_temp_max], ["t_plug", d.plug_temperature]].filter(([, id]) => id).map(([k, id]) => [k === "t_plug" && d.plug_name ? esc(d.plug_name) : this._t(k), id])
+      .concat(d.extras.filter((x) => isT(x.entity)).map((x) => [this._name(x.entity, x.name), x.entity])).map(([l, id]) => ({ l, id, v: this._raw(id), u: this._unit(id) || "°C" })).filter((x) => x.v != null).sort((a, b) => b.v - a.v);
+    const tb = temps.length ? `<div class="bx"><h3>${this._t("temps")}</h3>${temps.map((x) => `<button type="button" class="tr" data-mi="${esc(x.id)}"><span>${x.l}</span><span class="tb"><i style="width:${r1(clamp(x.v / (x.u === "°F" ? 158 : 70) * 100, 1, 100))}%"></i></span><b>${this._num(x.v, 1)} ${x.u}</b></button>`).join("")}</div>` : "";
+    const show = (id) => { const st = this._st(id); return st ? esc(this._hass.formatEntityState ? this._hass.formatEntityState(st) : `${st.state} ${this._unit(id)}`) : "–"; };
+    const vals = [];
+    if (d.inverter_power) vals.push([this._t("v_own"), show(d.inverter_power), d.inverter_power]);
+    if (d.battery_health) vals.push([this._t("v_health"), show(d.battery_health), d.battery_health]);
+    const lo = this._raw(d.cell_min), hi = this._raw(d.cell_max);
+    if (lo != null && hi != null) vals.push([this._t("v_spread"), `${this._num((hi - lo) * 1000, 0)} mV`, d.cell_max]);
+    d.extras.filter((x) => x.entity && !isT(x.entity)).forEach((x) => vals.push([this._name(x.entity, x.name), show(x.entity), x.entity]));
+    const vb = vals.length ? `<div class="bx"><h3>${this._t("values")}</h3>${vals.map(([l, v, id]) => `<button type="button" class="vr" data-mi="${esc(id)}"><span>${l}</span><b>${v}</b></button>`).join("")}</div>` : "";
+    return `<div class="dtl" data-k="t${d.n}"><div class="dh"><h2>${esc(d.name)}</h2><button type="button" data-open="${d.n}">${this._t("close")}</button></div><div class="dg">${bal}${bars}${tb}${vb}</div></div>`;
+  }
+
+  _render() {
+    if (!this._hass || !this._config || !this._root) return;
+    this._last = true;
+    const c = this._config, m = this._model(), light = c.theme === "auto" && !this._hass.themes?.darkMode;
+    this._root.className = `pv det${c.theme === "auto" ? " auto" : ""}${light ? " light" : ""}`;
+    const title = c.title ? `<div class="hd"><h2>${esc(c.title)}</h2></div>` : "";
+    let html;
+    if (!m.devs.length) html = `${title}<p class="empty">${this._t("setup")}</p>`;
+    else {
+      const kp = [["modules", m.pv, "pvc"]];
+      if (m.devs.some((d) => d.hasBat)) kp.push([m.bat > 0 ? "from_bat" : "to_bat", m.bat == null ? null : Math.abs(m.bat), "bat"]);
+      const draws = m.ac != null && m.ac <= -D_IDLE;
+      kp.push([draws ? "from_house" : "to_house", m.ac == null ? null : Math.abs(m.ac), "home"], ["loss", m.loss, "bad", m.loss != null && m.inn >= 2 * D_IDLE ? this._pct(m.loss / m.inn * 100) : ""]);
+      const kpis = c.show_kpis === false ? "" : `<div class="kp">${kp.map(([k, v, col, x]) => `<div style="--c:var(--${col})"><span>${this._t(k)}</span><b>${this._w2(v, false)}${x ? ` · ${x}` : ""}</b></div>`).join("")}</div>`;
+      const w = this._w2(m.ac == null ? null : Math.abs(m.ac), false);
+      const meter = m.grid == null ? "" : this._btn(c.grid_power, "mt", this._t(m.grid < 0 ? "meter_out" : "meter_in", this._w2(Math.abs(m.grid), false)));
+      const house = `<div class="hs"><span><b>${this._t("house")}</b>${meter}</span><b class="mid">${m.ac == null || Math.abs(m.ac) < D_IDLE ? this._t("nothing") : this._t(draws ? "draw" : "rest", w)}</b></div>`;
+      const open = m.devs[this._open];
+      // One row if every module gets 150 px, otherwise an even number per row so the devices line up.
+      const units = m.devs.reduce((a, d) => a + this._units(d), 0), fit = Math.floor(((this._w || 1200) - 24) / 162), cols = fit >= units ? units : Math.max(2, fit - fit % 2);
+      html = `${title}${kpis}<div class="devs" style="--cols:${cols}">${m.devs.map((d) => this._device(d, m)).join("")}</div>${house}${open ? this._detail(open) : ""}`;
+    }
+    const next = document.createElement("div");
+    next.innerHTML = html;
+    morph(this._root, next);
+  }
+}
+
+const D_CSS = `
+.det{display:flex;flex-direction:column;gap:14px;font-variant-numeric:tabular-nums}
+.det button{font:inherit;color:inherit;text-align:inherit;letter-spacing:inherit;margin:0;cursor:pointer}.det b{font-weight:600}.det .xl{font-size:24px;line-height:1.2}.det .mid{font-size:18px}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.kp div{padding:10px 14px;border-radius:12px;background:var(--box);border:1px solid var(--bd);border-left:4px solid var(--c)}.kp span{display:block;color:var(--tx2);font-size:13px}.kp b{font-size:22px;white-space:nowrap}
+.devs{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:0}
+.dev{--gap:12px;flex:var(--n) 1 min(100%,calc((100% + var(--gap))*var(--n)/var(--cols) - var(--gap) - .5px));min-width:0;display:flex;flex-direction:column}
+.mods{display:flex;gap:var(--gap)}.mc{flex:1;min-width:0;display:flex;flex-direction:column}
+.mod{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:108px;padding:4px;border-radius:8px;border:1.5px solid var(--pvc)!important;color:#e8edf6!important;font-size:13px;text-align:center!important;box-sizing:border-box;width:100%;
+ background:linear-gradient(#22386a 1px,transparent 1px) 0 -1px/100% 25%,linear-gradient(90deg,#22386a 1px,transparent 1px) -1px 0/16.667% 100%,#14264a;transition:opacity .6s}.mod b{font-size:24px;line-height:1.2;white-space:nowrap}.mod span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mod.dark{opacity:.65}
+.fw{position:relative;display:block;align-self:center;width:var(--w);height:44px;margin:3px 0;background:var(--c);flex:none}.fw.full{height:auto;flex:none;align-self:stretch}
+.fw::after{content:"";position:absolute;left:50%;bottom:-1px;width:18px;height:12px;transform:translateX(-50%);background:var(--c);clip-path:polygon(0 0,100% 0,50% 100%)}.fw.up::after{bottom:auto;top:-1px;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.fw::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(180deg,rgba(255,255,255,.6) 0 5px,transparent 5px 20px);background-size:100% 20px;animation:dfl 1.1s linear infinite}.fw.up::before{animation-direction:reverse}
+.fw.idle{background:var(--line)}.fw.idle::before,.fw.idle::after{display:none}@keyframes dfl{to{background-position:0 20px}}
+.ivt,.sto,.plg{box-sizing:border-box;width:100%;border-radius:12px;background:var(--box);border:1.5px solid var(--bd);padding:10px 14px}.ivt{display:flex;flex-direction:column;gap:2px;border-color:var(--line)}.ivt.open{border-color:var(--tx2)}
+.r{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.r.s,.more{font-size:12px;color:var(--tx2)}.r b,.r>span{white-space:nowrap}.r u{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad);margin-right:5px}.more{display:flex;align-items:center;justify-content:center;margin-top:4px}.more ha-icon{--mdc-icon-size:16px}.al{font-size:13px;border-left:3px solid var(--bad);padding-left:8px;margin-top:4px}
+.low{flex:1;display:flex}.col{display:flex;flex-direction:column;flex:1;min-width:0}.low.two .col{flex:1.9;padding-bottom:50px}.sto,.plg{flex:1;min-height:134px}.sto{display:flex;gap:12px;align-items:center;border-color:var(--bat)}.plg{display:flex;flex-direction:column;justify-content:center;gap:4px;border-color:var(--home)}.sto span,.plg span{font-size:13px;color:var(--tx2)}.det .hi,.sto .xl,.plg .xl{color:var(--tx)!important}
+.tx{display:flex;flex-direction:column;min-width:0}.cel{position:relative;flex:none;width:34px;height:84px;border:1.5px solid var(--tx2);border-radius:6px;padding:2px;box-sizing:border-box;display:flex;align-items:flex-end}.cel::before{content:"";position:absolute;top:-6px;left:9px;width:13px;height:4px;border-radius:2px 2px 0 0;background:var(--tx2)}.cel i{display:block;width:100%;border-radius:3px;background:var(--bat);transition:height .6s}
+.lane{flex:1;display:flex;justify-content:center;gap:10px;min-width:0}.ll{align-self:center;background:none;border:0;padding:4px 0;min-width:0}.ll b,.ll span{display:block}.ll b{white-space:nowrap}.ll span{font-size:12px;color:var(--tx2)}
+.hs{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 18px;border-radius:12px;border:1.5px solid var(--home);background:var(--box);margin-top:-14px}.hs>span{display:flex;flex-direction:column;gap:2px}.mt{background:none;border:0;padding:0;font-size:13px!important;color:var(--tx2)!important}
+.dtl{border-top:1px solid var(--line);padding-top:14px}.dh{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.dh button,.tabs button{background:none;border:1px solid var(--line);border-radius:99px;padding:6px 12px;min-height:34px}
+.dg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}.bx{padding:14px;border-radius:12px;background:var(--box);border:1px solid var(--bd);min-width:0}.bx p{margin:8px 0 0;color:var(--tx2);font-size:13px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.tabs [aria-pressed=true]{background:var(--trk);border-color:var(--tx2)}.bx table{width:100%;border-collapse:collapse}.bx td{padding:7px 0;border-top:1px solid var(--line)}.bx td:last-child{text-align:right;white-space:nowrap}.bx tr:first-child td{border:0}.bx .sum td{font-weight:600}
+.mb{display:flex;gap:8px;text-align:center}.mb>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.mb b{font-size:13px;white-space:nowrap}.mb span{font-size:12px;color:var(--tx2)}.bh{height:110px;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid var(--line)}.bh i{display:block;width:min(28px,80%);min-height:2px;background:var(--bad);border-radius:4px 4px 0 0}
+.tr,.vr{display:grid;align-items:center;gap:10px;width:100%;background:none;border:0;padding:7px 0}.tr{grid-template-columns:minmax(0,1.9fr) 1fr 62px}.vr{grid-template-columns:1fr auto}.vr+.vr{border-top:1px solid var(--line)}.tr>span:first-child,.vr>span{color:var(--tx2);overflow-wrap:anywhere}.tr b,.vr b{text-align:right}.tb{height:8px;border-radius:4px;background:var(--trk);overflow:hidden}.tb i{display:block;height:100%;border-radius:4px;background:var(--mut)}.empty{margin:0;color:var(--tx2)}
+@container (max-width:560px){.pv.det{padding:12px}.det .kp{grid-template-columns:1fr 1fr}.det .kp b{font-size:18px}.det .kp div{padding:8px 10px}.det .sto{padding:10px;gap:8px}.det .cel{width:28px}.det .cel::before{left:6px}.det .low.two .col{flex:2.2}.det .lane{gap:6px}.det .ivt{padding:10px}.det .r.s{font-size:11px;gap:4px}.det .r u{margin-right:3px}}
+@media (prefers-reduced-motion:reduce){.fw::before{animation:none}}
+`;
+
+/* ---- editor ---- */
+const D_E = {
+  de: {
+    general: "Allgemein", devices: "Geräte (Wechselrichter)", modules: "Module", extras: "Weitere Werte", d_main: "Leistung und Temperatur", d_bat: "Speicher", d_plug: "Messdose", d_energy: "Energiezähler (für Verluste)", d_more: "Meldungen",
+    title: "Titel", theme: "Aussehen", theme_dark: "Immer dunkel", theme_auto: "Wie Home Assistant", show_kpis: "Kennzahlen oben", grid_power: "Netzleistung am Hauszähler (positiv = Bezug)", invert_grid: "Vorzeichen Netz umdrehen", invert_battery: "Vorzeichen Speicher umdrehen (normal: positiv = entlädt)",
+    name: "Name", power: "Leistung", voltage: "Spannung", current: "Strom", ac: "Ausgang AC (negativ = zieht Strom)", invert_power: "Vorzeichen Ausgang umdrehen", inverter_power: "Ausgang laut Wechselrichter (nur zum Vergleich)", temperature: "Temperatur Wechselrichter",
+    battery_soc: "Ladestand", battery_power: "Leistung Speicher", battery_capacity: "Speichergröße (kWh)", battery_temp_min: "Kälteste Zelle", battery_temp_max: "Wärmste Zelle", cell_min: "Kleinste Zellspannung", cell_max: "Größte Zellspannung", battery_health: "Gesundheit",
+    switch: "Schalter der Dose (nur Anzeige)", plug_temperature: "Temperatur der Dose", plug_name: "Name der Dose", pv_energy: "Ertrag der Module gesamt", export_energy: "Ins Haus abgegeben gesamt", import_energy: "Aus dem Haus bezogen gesamt", problems: "Warnmelder (an = Problem)", entity: "Entität",
+    add: "Hinzufügen", remove: "Entfernen", up: "Nach oben", new: "Neu",
+  },
+  en: {
+    general: "General", devices: "Devices (inverters)", modules: "Panels", extras: "More values", d_main: "Power and temperature", d_bat: "Battery", d_plug: "Metering plug", d_energy: "Energy counters (for losses)", d_more: "Notices",
+    title: "Title", theme: "Appearance", theme_dark: "Always dark", theme_auto: "Follow Home Assistant", show_kpis: "Key figures on top", grid_power: "Grid power at the house meter (positive = import)", invert_grid: "Invert grid sign", invert_battery: "Invert battery sign (normal: positive = discharging)",
+    name: "Name", power: "Power", voltage: "Voltage", current: "Current", ac: "AC output (negative = drawing power)", invert_power: "Invert output sign", inverter_power: "Output reported by the inverter (for comparison only)", temperature: "Inverter temperature",
+    battery_soc: "State of charge", battery_power: "Battery power", battery_capacity: "Battery size (kWh)", battery_temp_min: "Coldest cell", battery_temp_max: "Warmest cell", cell_min: "Lowest cell voltage", cell_max: "Highest cell voltage", battery_health: "Health",
+    switch: "Plug switch (display only)", plug_temperature: "Plug temperature", plug_name: "Plug name", pv_energy: "Total panel yield", export_energy: "Total delivered to the home", import_energy: "Total drawn from the home", problems: "Warning sensors (on = problem)", entity: "Entity",
+    add: "Add", remove: "Remove", up: "Move up", new: "New",
+  },
+};
+const txt = (name) => ({ name, selector: { text: {} } });
+const flag = (name) => ({ name, selector: { boolean: {} } });
+const fold = (name, icon, ...schema) => ({ type: "expandable", name: "", title: name, icon, flatten: true, schema });
+
+class PvDetailCardEditor extends PvFlowCardEditor {
+  _l(k) { const lang = (this._hass?.locale?.language || "en").split("-")[0]; return (D_E[lang] || D_E.en)[k] ?? k; }
+  _data() { return { theme: "dark", show_kpis: true, ...this._config }; }
+  _list(v, key) { return (Array.isArray(v) ? v : []).map((i) => (typeof i === "string" ? { [key]: i } : i || {})); }
+  _devs() { return this._list(this._config.devices, "name"); }
+  _shape() { return JSON.stringify(this._devs().map((d) => [(d.modules || []).length, (d.extras || []).length])); }
+  _schemas() {
+    const f = (t, icon, ...s) => fold(this._l(t), icon, ...s);
+    return {
+      general: [pair(txt("title"), { name: "theme", selector: { select: { mode: "dropdown", options: [{ value: "dark", label: this._l("theme_dark") }, { value: "auto", label: this._l("theme_auto") }] } } }), sensor("grid_power", "power"), flag("invert_grid"), flag("invert_battery"), flag("show_kpis")],
+      device: [
+        txt("name"),
+        f("d_main", "mdi:flash", { ...sensor("power", "power"), ac: true }, flag("invert_power"), sensor("inverter_power", "power"), sensor("temperature", "temperature")),
+        f("d_bat", "mdi:battery", sensor("battery_soc"), sensor("battery_power", "power"), { name: "battery_capacity", selector: { number: { min: 0, max: 1000, step: 0.01, mode: "box", unit_of_measurement: "kWh" } } }, sensor("battery_temp_min", "temperature"), sensor("battery_temp_max", "temperature"), sensor("cell_min", "voltage"), sensor("cell_max", "voltage"), sensor("battery_health")),
+        f("d_plug", "mdi:power-socket-de", txt("plug_name"), { name: "switch", selector: { entity: { filter: [{ domain: ["switch", "input_boolean"] }] } } }, sensor("plug_temperature", "temperature")),
+        f("d_energy", "mdi:counter", sensor("pv_energy", "energy"), sensor("export_energy", "energy"), sensor("import_energy", "energy")),
+        f("d_more", "mdi:alert", { name: "problems", selector: { entity: { multiple: true, filter: [{ domain: "binary_sensor" }] } } }),
+      ],
+      modules: [txt("name"), sensor("power", "power"), pair(sensor("voltage", "voltage"), sensor("current", "current"))],
+      extras: [{ name: "entity", selector: { entity: {} } }, txt("name")],
+    };
+  }
+  _draw(force) {
+    if (!this._hass || !this._config) return;
+    const shape = this._shape();
+    if (this._drawn === shape && !force) { this._sync(); return; }
+    this._drawn = shape;
+    this._bind = [];
+    const root = this.shadowRoot, S = this._schemas(), el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
+    root.innerHTML = `<style>:host{display:flex;flex-direction:column;gap:8px}ha-expansion-panel{--expansion-panel-summary-padding:0 12px;--expansion-panel-content-padding:0 12px;border-radius:12px}ha-icon{color:var(--secondary-text-color)}ha-expansion-panel>:last-child{margin-bottom:12px}.item{margin-top:8px}.row{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}button{font:inherit;font-weight:500;color:var(--primary-color);background:none;border:1px solid var(--divider-color);border-radius:99px;min-height:36px;padding:0 14px;cursor:pointer}button.del{color:var(--error-color)}.add{margin-top:12px}</style>`;
+    const button = (label, cls, fn) => { const b = el("button", cls); b.type = "button"; b.textContent = label; b.addEventListener("click", fn); return b; };
+    const panel = (key, title, icon) => {
+      const p = el("ha-expansion-panel"); p.outlined = true; p.header = title; p.expanded = this._openPanels.has(key);
+      p.addEventListener("expanded-changed", (e) => { if (e.target === p) this._openPanels[e.detail.expanded ? "add" : "delete"](key); });
+      if (icon) { const i = el("ha-icon"); i.slot = "leading-icon"; i.icon = icon; p.append(i); }
+      return p;
+    };
+    const tidy = (v) => Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined && x !== "" && x !== null && x !== false && !(Array.isArray(x) && !x.length)));
+    /* One editable list; devices hold two more of them. */
+    const list = (host, key, schema, get, set, title, inner) => {
+      get().forEach((item, n) => {
+        const id = `${key}.${n}`, name = (i) => title(i) || `${this._l("new")} ${n + 1}`;
+        const q = panel(id, name(item)); q.className = "item";
+        const f = this._form(schema, item, (v) => { const l = get(); l[n] = tidy(v); set(l); q.header = name(l[n]); });
+        if (key === "devices") { const label = f.computeLabel; f.computeLabel = (s) => (s.ac ? this._l("ac") : s.title || label(s)); }
+        this._bind.push(() => { const i = get()[n]; if (i) { f.data = i; q.header = name(i); } });
+        q.append(f);
+        inner?.(q, n, id);
+        const row = el("div", "row"), redo = (l) => { set(l); this._draw(true); };
+        if (n) row.append(button(this._l("up"), "", () => { const l = get(); [l[n - 1], l[n]] = [l[n], l[n - 1]]; redo(l); }));
+        row.append(button(this._l("remove"), "del", () => redo(get().filter((_, j) => j !== n))));
+        q.append(row); host.append(q);
+      });
+      host.append(button(`+ ${this._l("add")}`, "add", () => { this._openPanels.add(`${key}.${get().length}`); set([...get(), {}]); this._draw(true); }));
+    };
+    const g = panel("general", this._l("general"), "mdi:cog"), form = this._form(S.general, this._data(), (v) => this._emit({ ...this._config, ...v }));
+    this._bind.push(() => { form.data = this._data(); });
+    g.append(form);
+    const p = panel("devices", this._l("devices"), "mdi:solar-power");
+    const setDevs = (l) => this._emit({ ...this._config, devices: l });
+    const label = (i) => i.name || this._hass.states[i.power || i.entity]?.attributes?.friendly_name;
+    list(p, "devices", S.device, () => this._devs(), setDevs, (i) => i.name, (q, n, id) => {
+      for (const [k, icon, main] of [["modules", "mdi:solar-panel", "power"], ["extras", "mdi:information", "entity"]]) {
+        const sub = panel(`${id}.${k}`, this._l(k), icon); sub.className = "item";
+        list(sub, `${id}.${k}`, S[k], () => this._list(this._devs()[n]?.[k], main), (l) => { const a = this._devs(); a[n] = { ...a[n], [k]: l }; setDevs(a); }, label);
+        q.append(sub);
+      }
+    });
+    root.append(g, p);
+  }
+}
+
+if (!customElements.get("pv-detail-card")) {
+  customElements.define("pv-detail-card", PvDetailCard);
+  customElements.define("pv-detail-card-editor", PvDetailCardEditor);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: "pv-detail-card", name: "PV Detail Card", description: "Jedes Modul, jeder Wechselrichter und Speicher einzeln, mit Verlusten, Zellen und Temperaturen", preview: true, documentationURL: "https://github.com/pumabaer/ha-pv-flow-card" });
 }
