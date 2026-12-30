@@ -77,7 +77,24 @@ const MAX_CONSUMERS = 10;
 const AVG = 600000;
 
 /* Flow dots: the more power, the smaller the gap between them. All dots move at the same pace. */
-const dots = (w, gaps) => { const g = gaps[w >= 1000 ? 0 : w >= 300 ? 1 : w >= 100 ? 2 : 3]; return `--g:${g}px;--d:${g - 1}px;animation-duration:${(g / 18).toFixed(3)}s`; };
+const gapOf = (w, gaps) => gaps[w >= 1000 ? 0 : w >= 300 ? 1 : w >= 100 ? 2 : 3];
+const dots = (w, gaps) => { const g = gapOf(w, gaps); return `--g:${g}px;--d:${g - 1}px;animation-duration:${(g / 18).toFixed(3)}s`; };
+/* Dots in several colours: one path per colour, together they form one row of dots `gap` px apart.
+   The colours repeat after `n` slots of `gap / step` px and are spread evenly, for every `step` that divides `n`.
+   Lines with the same n and slot size show the same colour at the same spot, so shared stretches match. */
+const mixed = (d, gap, n, step, mix, speed = 18) => {
+  const slot = gap / step, len = n * slot, own = mix.map(() => []);
+  for (let k = 0; k < n; k += step) {
+    let u = (((33 * k + n / 20) % n) + 0.5) / n;
+    const i = mix.findIndex(([, share]) => (u -= share) < 0);
+    if (i >= 0) own[i].push(k * slot);
+  }
+  return mix.map(([col], i) => {
+    const at = own[i], o = at[0] || 0;
+    const dash = at.map((x, q) => `1px ${(at[q + 1] ?? o + len) - x - 1}px`).join(" ") || "none";
+    return `<path d="${d}" class="fl" style="--g:${len}px;--o:${o}px;stroke-dasharray:${dash};stroke-dashoffset:${-o}px;animation-duration:${(len / speed).toFixed(3)}s;stroke:${at.length ? `var(--${col})` : "none"};stroke-width:4"/>`;
+  }).join("");
+};
 
 /* Field of a module in the roof plan: whole columns and rows from 0. */
 const place = (q) => ({ x: Math.max(0, Math.round(+q.x || 0)), y: Math.max(0, Math.round(+q.y || 0)) });
@@ -306,6 +323,8 @@ class PvFlowCard extends HTMLElement {
     next.innerHTML = html;
     this._root.className = `pv ${dark ? "dark" : "light"} ${c.theme === "auto" ? "auto" : ""} ${this._w < 560 ? "narrow" : this._w < 860 ? "mid" : "wide"}`;
     morph(this._root, next);
+    // One clock for all lines, also for those added later: colours keep their distance and match where lines share a stretch.
+    this._root.querySelectorAll(".fl").forEach((e) => e.getAnimations?.().forEach((a) => { if (a.startTime !== 0) a.startTime = 0; }));
   }
 
   _mi(id) { return id && this._st(id) ? ` data-mi="${esc(id)}" role="button" tabindex="0"` : ""; }
@@ -359,8 +378,14 @@ class PvFlowCard extends HTMLElement {
     const left = this._batTime(m.inv, m.bat, c.battery_power ? this._mean(c.battery_power) : means.length && !means.includes(null) ? means.reduce((a, v) => a + v, 0) : null)?.lines || [];
     const socCol = soc == null ? "mut" : soc <= 10 ? "bad" : "bat";
     const cons = this._consumers(m), n = cons.length, pct = (i) => ((i + 0.5) / n) * W;
-    // Gaps double from step to step and idle lines keep running unseen, so dots coincide where lines share a stretch.
-    const branch = (d, p, slow) => `<path d="${d}" class="trk"/><path d="${d}" class="fl" style="${dots(slow ? 0 : Math.abs(p || 0), [10, 20, 40, 80])}${slow ? ";animation-duration:9s" : ""};stroke:${on(p) ? "var(--home)" : "none"};stroke-width:4"/>`;
+    // Below the house the dots carry the colours of the sources. Idle lines keep running unseen, so dots coincide where lines share a stretch.
+    const src = this._sources(m);
+    const branch = (d, p, slow) => {
+      const gap = slow ? 80 : gapOf(Math.abs(p || 0), [10, 20, 40, 80]);
+      return `<path d="${d}" class="trk"/>${mixed(d, gap, 80, gap / 10, on(p) ? src.home : src.home.map(([col]) => [col, 0]), slow ? 9 : 18)}`;
+    };
+    const wire = `M${cx + wall + 4} ${y} H${bx - bw / 2 - 8}`;
+    const batLine = chg && on(m.bat) && src.charge ? `<path d="${wire}" class="trk"/>${mixed(wire, gapOf(-m.bat, [10, 15, 25, 40]), 20, 1, src.charge)}` : flow(wire, m.bat, "bat", !chg);
     const branches = cons.map((q, i) => {
       const x = r1(pct(i)), mid = H - 24, rad = Math.min(10, Math.abs(x - cx) / 2), dir = Math.sign(x - cx);
       const d = Math.abs(x - cx) < 2 ? `M${cx} 345 V${H}` : `M${cx} 345 V${mid - rad} Q${cx} ${mid} ${cx + dir * rad} ${mid} H${x - dir * rad} Q${x} ${mid} ${x} ${mid + rad} V${H}`;
@@ -383,7 +408,7 @@ class PvFlowCard extends HTMLElement {
         <text x="${r1(lx)}" y="${r1(sy + ly + 19)}" text-anchor="${anchor}" class="cap">${sun.up || !sun.rise ? this._t("sun") : this._t("sunrise", this._time(sun.rise))}</text>
       </g>
       ${flow(`M${gx + 42} ${y} H${cx - wall - 4}`, m.grid, (m.grid || 0) < 0 ? "exp" : "grid", (m.grid || 0) < 0)}
-      ${m.hasBat ? flow(`M${cx + wall + 4} ${y} H${bx - bw / 2 - 8}`, m.bat, "bat", !chg) : ""}
+      ${m.hasBat ? `<g>${batLine}</g>` : ""}
       ${branches}${pump}
       <g${this._mi(c.home_power)}>
         <rect x="${cx - wall}" y="236" width="${wall * 2}" height="109" rx="10" class="house"/>
@@ -460,6 +485,20 @@ class PvFlowCard extends HTMLElement {
     if (h > 24) return out(`${key}_long`, "", "", pct);
     const min5 = Math.max(5, Math.round(h * 12) * 5), half = Math.round(h * 2) / 2;
     return out(key, min5 < 60 ? `${min5} min` : `${this._num(half, half % 1 ? 1 : 0)} h`, this._time(Math.round(at / 3e5) * 3e5), pct);
+  }
+
+  /* Where the power comes from, as shares of 1: for the house, and for the battery while it charges.
+     PV counts for the battery first, only what it cannot cover comes from the grid. */
+  _sources(m) {
+    const pos = (v) => Math.max(0, v || 0), pv = pos(m.pv), grid = pos(m.grid), out = pos(m.bat), charge = pos(-(m.bat || 0));
+    const pvBat = Math.min(charge, pv), gridBat = Math.min(charge - pvBat, grid), rest = grid - gridBat;
+    const sun = Math.min(pv - pvBat, m.home == null ? Infinity : pos(m.home - rest - out));
+    const share = (list) => {
+      const sum = (l) => l.reduce((a, [, v]) => a + v, 0), all = sum(list);
+      const big = list.map(([col, v]) => [col, v >= all * 0.05 ? v : 0]); // sensors never match exactly, so skip tiny shares
+      return all > 0 ? big.map(([col, v]) => [col, v / sum(big)]) : null;
+    };
+    return { home: share([["grid", rest], ["sun", sun], ["bat", out]]) || [["home", 1], ["sun", 0], ["bat", 0]], charge: share([["sun", pvBat], ["bad", gridBat]]) };
   }
 
   /* The heat pump as an outdoor unit next to the line below the house. Up to `heat_pump_min` it only draws standby power: the unit rests, a few slow dots remain. */
@@ -660,7 +699,7 @@ ha-icon{--mdc-icon-size:18px;color:var(--tx2);flex:none;display:inline-flex}
 .trk{fill:none;stroke:var(--trk);stroke-width:5;stroke-linecap:round}.none{fill:none;stroke:none}
 .fl{fill:none;stroke-linecap:round;stroke-dasharray:1px var(--d);animation:fl 1s linear infinite}
 .fl.rev{animation-direction:reverse}
-@keyframes fl{from{stroke-dashoffset:var(--g)}to{stroke-dashoffset:0}}
+@keyframes fl{from{stroke-dashoffset:calc(var(--g) - var(--o,0px))}to{stroke-dashoffset:calc(0px - var(--o,0px))}}
 .arc{fill:none;stroke:var(--line);stroke-width:1}.star{fill:var(--moon);animation:tw 4s ease-in-out infinite alternate}@keyframes tw{from{opacity:.25}to{opacity:.9}}
 .house{fill:var(--node);stroke:var(--line);stroke-width:1.5}.roof{fill:var(--roof);stroke:var(--line);stroke-width:1.5;stroke-linejoin:round}
 .cell{fill:var(--cell)}.lit{fill:var(--sun);transition:opacity .8s,fill .8s;pointer-events:none}

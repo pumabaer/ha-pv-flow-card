@@ -20,6 +20,7 @@ The pictures show made-up demo data.
 ### What the card shows
 
 - **Energy flow:** The sun moves across the sky with the time of day, at night the moon and the next sunrise appear. Every panel or string on the roof lights up according to its power: pale orange at low power, rich yellow from 60 % of its maximum. The dots show where the power is flowing, and the more power, the more dots: grid, battery and the three largest consumers out of up to ten, the rest is shown as "Other".
+- **Where the power comes from:** Below the house the dots carry the colours of the sources, split by power: purple from the grid, yellow from the sun, green from the battery. Every consumer shows the same mix, because the power mixes in the house. While the battery charges, yellow dots mean power from the sun and red dots power from the grid.
 - **Heat pump (optional):** An outdoor unit with its own line below the house. The fan turns while it runs, faster at higher power. It no longer appears among the consumers then.
 - **Key figures:** Yield compared to the forecast, self-sufficiency, self-consumption and today's savings.
 - **Battery time:** How long the battery lasts or takes to charge: first to the minimum, then to the restart level, then to 100 %. It uses the mean power of the last ten minutes, so it is an estimate. Each battery needs its `battery_capacity`.
@@ -245,6 +246,7 @@ Die Bilder zeigen erfundene Beispieldaten.
 ### Was die Karte zeigt
 
 - **Energiefluss:** Die Sonne wandert mit der Tageszeit über den Himmel, nachts erscheinen Mond und nächster Sonnenaufgang. Jedes Modul oder jeder String auf dem Dach leuchtet je nach Leistung: zartes Orange bei wenig Leistung, sattes Gelb ab 60 % des Maximums. Die Punkte zeigen, wohin der Strom fließt, und je mehr Leistung, desto mehr Punkte: Netz, Speicher und die drei größten von bis zu zehn Verbrauchern, der Rest steht als „Übriges“ da.
+- **Woher der Strom kommt:** Unter dem Haus haben die Punkte die Farben der Quellen, aufgeteilt nach Leistung: Lila aus dem Netz, Gelb von der Sonne, Grün aus dem Speicher. Alle Verbraucher zeigen dieselbe Mischung, weil sich der Strom im Haus mischt. Lädt der Speicher, stehen gelbe Punkte für Strom von der Sonne und rote für Strom aus dem Netz.
 - **Wärmepumpe (optional):** Ein Außengerät mit eigener Linie unter dem Haus. Der Lüfter dreht sich, solange sie läuft, bei mehr Leistung schneller. Bei den Verbrauchern taucht sie dann nicht mehr auf.
 - **Kennzahlen:** Ertrag gegen Prognose, Autarkie, Eigenverbrauch und heute gespart.
 - **Restzeit des Speichers:** Wie lange der Speicher noch hält oder lädt: erst bis zum Minimum, dann bis zur Wiederanlauf-Grenze, dann bis 100 %. Gerechnet wird mit der mittleren Leistung der letzten zehn Minuten, es ist also eine Schätzung. Jeder Speicher braucht dafür seine `battery_capacity`.
