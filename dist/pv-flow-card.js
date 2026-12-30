@@ -2,7 +2,7 @@
  * PV Flow Card – one card for a whole PV system in Home Assistant.
  * No build step, no dependencies. Configure it in the UI editor.
  */
-const VERSION = "2026.12.9";
+const VERSION = "2026.12.10";
 
 /* ------------------------------------------------------------------ i18n */
 const I18N = {
@@ -371,7 +371,7 @@ class PvFlowCard extends HTMLElement {
       return `<g${this._mi(p.id)}><polygon points="${pt(u0, v0)} ${pt(u1, v0)} ${pt(u1, v1)} ${pt(u0, v1)}" class="cell"/><polygon points="${pt(u0, v0)} ${pt(u1, v0)} ${pt(u1, v1)} ${pt(u0, v1)}" class="lit" style="opacity:${f > 0.01 ? Math.min(1, 0.42 + g * 0.75).toFixed(2) : 0};fill:color-mix(in oklab,var(--sun) ${Math.round(g * 100)}%,var(--dim))"/></g>`;
     }).join("");
     const low = sun.up && Math.abs(sx - cx) > arc * 0.5; // low sun: keep the label clear of the ray
-    const right = sun.up && (sx <= cx) !== (low && !narrow), ly = sun.up && !low ? 26 : 4, lx = right ? sx + 40 : sx - 40, anchor = right ? "start" : "end";
+    const right = sun.up && (sx <= cx) !== (low && !narrow), ly = Math.min(sun.up && !low ? 26 : 4, narrow ? 138 - sy : 99), lx = right ? sx + 40 : sx - 40, anchor = right ? "start" : "end";
     const stars = sun.up ? "" : [[0.08, 40], [0.17, 92], [0.26, 34], [0.36, 78], [0.45, 30], [0.56, 112], [0.79, 38], [0.86, 96], [0.94, 52]].map(([u, v], i) => `<circle cx="${r1(u * W)}" cy="${v}" r="${i % 3 ? 1.1 : 1.7}" class="star" style="animation-delay:${i * 0.4}s"/>`).join("");
     const chg = (m.bat || 0) < 0, soc = m.soc == null ? null : clamp(m.soc, 0, 100);
     const wall = 76 * k, bw = 58, bh = 88, by = y - bh / 2 + 4;
