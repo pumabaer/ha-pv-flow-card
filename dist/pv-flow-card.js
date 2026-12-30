@@ -234,7 +234,8 @@ class PvFlowCard extends HTMLElement {
     const soc = this._raw(c.battery_soc) ?? (withSoc.length ? withSoc.reduce((a, i) => a + i.soc * (+i.battery_capacity || 1), 0) / cap : null);
     const autarky = this._raw(c.autarky) ?? (home ? clamp((1 - Math.max(0, grid || 0) / home) * 100, 0, 100) : null);
     const self = this._power(c.self_consumption) ?? (pv == null ? null : Math.max(0, pv - Math.max(0, -(grid || 0)) - Math.max(0, -(bat || 0))));
-    return { inv, pv, grid, bat, home, soc, autarky, self, hasBat: soc != null || bat != null };
+    const bats = inv.filter((i) => i.battery_soc || i.battery_power);
+    return { inv, pv, grid, bat, home, soc, autarky, self, hasBat: soc != null || bat != null, bats: bats.length > 1 && bats.length <= 4 ? bats : [] }; // more than four are shown as one
   }
 
   _sun() {
@@ -346,7 +347,7 @@ class PvFlowCard extends HTMLElement {
 
   _scene(m, dark) {
     const c = this._config, narrow = this._w < 560, sun = this._sun(), hp = !!c.heat_pump;
-    const W = narrow ? 400 : 900, H = hp ? 462 : 392, cx = W / 2, k = narrow ? 0.78 : 1, gx = narrow ? 54 : 130, bx = W - gx, y = 270;
+    const W = narrow ? 400 : 900, nb = m.bats.length, H = Math.max(hp ? 462 : 392, nb ? 298 + nb * (nb > 2 ? 48 : 56) : 0), cx = W / 2, k = narrow ? 0.78 : 1, gx = narrow ? 54 : 130, bx = W - gx, y = 270;
     const max = +c.pv_max || 3000, load = clamp((m.pv || 0) / max, 0, 1), on = (v) => Math.abs(v || 0) >= 5;
     const arc = narrow ? 105 : 250, sx = sun.up ? cx - (c.invert_sun ? -1 : 1) * arc * Math.cos(Math.PI * sun.t) : cx + arc * 0.55, sy = sun.up ? 152 - 96 * Math.sin(Math.PI * sun.t) : 76;
     const flow = (d, v, col, rev) => {
@@ -377,6 +378,7 @@ class PvFlowCard extends HTMLElement {
     const means = m.inv.filter((i) => i.battery_power).map((i) => this._mean(i.battery_power));
     const left = this._batTime(m.inv, m.bat, c.battery_power ? this._mean(c.battery_power) : means.length && !means.includes(null) ? means.reduce((a, v) => a + v, 0) : null)?.lines || [];
     const socCol = soc == null ? "mut" : soc <= 10 ? "bad" : "bat";
+    const batCap = `${this._t("battery")} ${on(m.bat) ? this._t(chg ? "charging" : "discharging") : ""}`;
     const cons = this._consumers(m), n = cons.length, pct = (i) => ((i + 0.5) / n) * W;
     // Below the house the dots carry the colours of the sources. Idle lines keep running unseen, so dots coincide where lines share a stretch.
     const src = this._sources(m);
@@ -408,7 +410,7 @@ class PvFlowCard extends HTMLElement {
         <text x="${r1(lx)}" y="${r1(sy + ly + 19)}" text-anchor="${anchor}" class="cap">${sun.up || !sun.rise ? this._t("sun") : this._t("sunrise", this._time(sun.rise))}</text>
       </g>
       ${flow(`M${gx + 42} ${y} H${cx - wall - 4}`, m.grid, (m.grid || 0) < 0 ? "exp" : "grid", (m.grid || 0) < 0)}
-      ${m.hasBat ? `<g>${batLine}</g>` : ""}
+      ${nb ? this._batteries(m, narrow ? 346 : bx, cx + wall + 4, src, batCap, left) : m.hasBat ? `<g>${batLine}</g>` : ""}
       ${branches}${pump}
       <g${this._mi(c.home_power)}>
         <rect x="${cx - wall}" y="236" width="${wall * 2}" height="109" rx="10" class="house"/>
@@ -423,14 +425,14 @@ class PvFlowCard extends HTMLElement {
         <text x="${gx}" y="${y + 62}" text-anchor="middle" class="big">${this._w2(m.grid == null ? null : Math.abs(m.grid), false)}</text>
         <text x="${gx}" y="${y - 50}" text-anchor="middle" class="cap">${on(m.grid) ? this._t(m.grid < 0 ? "export" : "import") : this._t("grid")}</text>
       </g>
-      ${m.hasBat ? `<g${this._mi(c.battery_soc || c.battery_power || m.inv.find((i) => i.battery_soc)?.battery_soc)}>
+      ${m.hasBat && !nb ? `<g${this._mi(c.battery_soc || c.battery_power || m.inv.find((i) => i.battery_soc)?.battery_soc)}>
         <rect x="${bx - 11}" y="${by - 6}" width="22" height="8" rx="3" class="cap2"/>
         <rect x="${bx - bw / 2}" y="${by}" width="${bw}" height="${bh}" rx="12" class="node" style="stroke:var(--${on(m.bat) ? "bat" : "line"})"/>
         ${soc == null ? "" : `<g clip-path="url(#bc)"><rect x="${bx - bw / 2}" y="${r1(by + 5 + (bh - 10) * (1 - soc / 100))}" width="${bw}" height="${bh}" style="fill:var(--${socCol})"/></g>`}
         ${on(m.bat) ? `<path d="${P_BOLT}" transform="translate(${bx - 9} ${by + 12}) scale(.75)" class="ico"/>` : `<path d="M0 0"/>`}
         <text x="${bx}" y="${by + 58}" text-anchor="middle" class="soc">${soc == null ? "–" : this._num(soc, 0) + " %"}</text>
         <text x="${bx}" y="${y + 70}" text-anchor="middle" class="big">${this._w2(m.bat == null ? null : Math.abs(m.bat), false)}</text>
-        <text x="${bx}" y="${y - 54 - left.length * 17}" text-anchor="middle" class="cap">${this._t("battery")} ${on(m.bat) ? this._t(chg ? "charging" : "discharging") : ""}</text>
+        <text x="${bx}" y="${y - 54 - left.length * 17}" text-anchor="middle" class="cap">${batCap}</text>
         ${left.map((s, i) => `<text x="${bx}" y="${y - 54 - (left.length - 1 - i) * 17}" text-anchor="middle" class="cap left">${s}</text>`).join("")}
       </g>` : ""}
     </svg>`;
@@ -487,18 +489,48 @@ class PvFlowCard extends HTMLElement {
     return out(key, min5 < 60 ? `${min5} min` : `${this._num(half, half % 1 ? 1 : 0)} h`, this._time(Math.round(at / 3e5) * 3e5), pct);
   }
 
+  /* Two to four batteries, one below the other, each with its own line to the house. */
+  _batteries(m, bx, x0, src, cap, left) {
+    const n = m.bats.length, tight = n > 2, h = tight ? 30 : 36, step = tight ? 48 : 56, top = 240, w = 88, x = bx - w / 2, on = (v) => Math.abs(v || 0) >= 5, narrow = bx < 400;
+    const wires = m.bats.map((b, i) => {
+      const y = top + h / 2 + i * step, from = Math.min(y, 325), x1 = x - 7, out = b.bp > 0;
+      const a = out ? [x1, y] : [x0, from], z = out ? [x0, from] : [x1, y], xm = r1((x0 + x1) / 2), q = 7 * Math.sign(x1 - x0) * (out ? -1 : 1), v = 7 * Math.sign(z[1] - a[1]);
+      const d = from === y ? `M${a[0]} ${y} H${z[0]}` : `M${a[0]} ${a[1]} H${xm - q} Q${xm} ${a[1]} ${xm} ${a[1] + v} V${z[1] - v} Q${xm} ${z[1]} ${xm + q} ${z[1]} H${z[0]}`;
+      const mix = out ? [["sun", 0], ["bad", 0], ["bat", 1]] : src.charge || [["sun", 0], ["bad", 0], ["bat", 1]];
+      return `<g><path d="${d}" class="trk"/>${mixed(d, gapOf(Math.abs(b.bp || 0), [10, 15, 25, 40]), 20, 1, on(b.bp) ? mix : mix.map(([col]) => [col, 0]))}</g>`;
+    }).join("");
+    const nodes = m.bats.map((b, i) => {
+      const y = top + i * step, soc = b.soc == null ? null : clamp(b.soc, 0, 100), size = +b.battery_capacity;
+      return `<g${this._mi(b.battery_soc || b.battery_power)}>
+        <rect x="${bx + w / 2 - 2}" y="${y + h / 2 - 7}" width="7" height="14" rx="3" class="cap2"/>
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="9" class="node" style="stroke:var(--${on(b.bp) ? "bat" : "line"})"/>
+        <clipPath id="bc${i}"><rect x="${x + 4}" y="${y + 4}" width="${w - 8}" height="${h - 8}" rx="5.5"/></clipPath>
+        <rect clip-path="url(#bc${i})" x="${x + 4}" y="${y}" width="${r1(((w - 8) * (soc || 0)) / 100)}" height="${h}" style="fill:var(--${soc != null && soc <= 10 ? "bad" : "bat"})"/>
+        <text x="${bx}" y="${y + h / 2 + 5.5}" text-anchor="middle" class="soc">${soc == null ? "–" : this._num(soc, 0) + " %"}</text>
+        <text x="${bx}" y="${y + h + 13}" text-anchor="middle" class="cap bsub"><tspan class="left">${this._w2(b.bp == null ? null : Math.abs(b.bp), false)}</tspan>${size > 0 ? ` · ${this._num(size, size >= 10 || narrow ? 1 : 2)} kWh` : ""}</text>
+      </g>`;
+    }).join("");
+    return `<g>${wires}</g><g>${nodes}
+      <g${this._mi(this._config.battery_soc || this._config.battery_power)}>
+        <text x="${bx}" y="${top + n * step + 18}" text-anchor="middle" class="big">${this._w2(m.bat == null ? null : Math.abs(m.bat), false)}</text>
+        <text x="${bx}" y="${top - 12 - left.length * 17}" text-anchor="middle" class="cap">${cap}</text>
+        ${left.map((t, i) => `<text x="${bx}" y="${top - 12 - (left.length - 1 - i) * 17}" text-anchor="middle" class="cap left">${t}</text>`).join("")}
+      </g></g>`;
+  }
+
   /* Where the power comes from, as shares of 1: for the house, and for the battery while it charges.
-     PV counts for the battery first, only what it cannot cover comes from the grid. */
+     PV counts for the battery first, then a battery that discharges at the same time, only the rest comes from the grid. */
   _sources(m) {
-    const pos = (v) => Math.max(0, v || 0), pv = pos(m.pv), grid = pos(m.grid), out = pos(m.bat), charge = pos(-(m.bat || 0));
-    const pvBat = Math.min(charge, pv), gridBat = Math.min(charge - pvBat, grid), rest = grid - gridBat;
+    const pos = (v) => Math.max(0, v || 0), pv = pos(m.pv), grid = pos(m.grid), sum1 = (sign) => m.bats.reduce((a, b) => a + pos(sign * (b.bp || 0)), 0);
+    const both = sum1(1) >= 5 && sum1(-1) >= 5, give = both ? sum1(1) : pos(m.bat), charge = both ? sum1(-1) : pos(-(m.bat || 0));
+    const pvBat = Math.min(charge, pv), swap = Math.min(charge - pvBat, both ? give : 0), out = give - swap, gridBat = Math.min(charge - pvBat - swap, grid), rest = grid - gridBat;
     const sun = Math.min(pv - pvBat, m.home == null ? Infinity : pos(m.home - rest - out));
     const share = (list) => {
       const sum = (l) => l.reduce((a, [, v]) => a + v, 0), all = sum(list);
       const big = list.map(([col, v]) => [col, v >= all * 0.05 ? v : 0]); // sensors never match exactly, so skip tiny shares
       return all > 0 ? big.map(([col, v]) => [col, v / sum(big)]) : null;
     };
-    return { home: share([["grid", rest], ["sun", sun], ["bat", out]]) || [["home", 1], ["sun", 0], ["bat", 0]], charge: share([["sun", pvBat], ["bad", gridBat]]) };
+    return { home: share([["grid", rest], ["sun", sun], ["bat", out]]) || [["home", 1], ["sun", 0], ["bat", 0]], charge: share([["sun", pvBat], ["bad", gridBat], ["bat", swap]]) };
   }
 
   /* The heat pump as an outdoor unit next to the line below the house. Up to `heat_pump_min` it only draws standby power: the unit rests, a few slow dots remain. */
@@ -695,7 +727,7 @@ h2{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}h3{margin:0 0 1
 ha-icon{--mdc-icon-size:18px;color:var(--tx2);flex:none;display:inline-flex}
 [data-mi]{cursor:pointer}[data-mi]:focus-visible,button:focus-visible{outline:2px solid var(--home);outline-offset:2px;border-radius:6px}
 .scene svg{display:block;overflow:visible;width:100%;height:auto}
-.scene text{fill:var(--tx);font-variant-numeric:tabular-nums}.big{font-size:22px;font-weight:600;letter-spacing:-.02em}.cap{font-size:13px;fill:var(--tx2)!important}.left{font-weight:600;fill:var(--tx)!important}.soc{font-size:16px;font-weight:700;paint-order:stroke;stroke:var(--node);stroke-width:3px}
+.scene text{fill:var(--tx);font-variant-numeric:tabular-nums}.big{font-size:22px;font-weight:600;letter-spacing:-.02em}.cap{font-size:13px;fill:var(--tx2)!important}.left{font-weight:600;fill:var(--tx)!important}.bsub{font-size:12px}.soc{font-size:16px;font-weight:700;paint-order:stroke;stroke:var(--node);stroke-width:3px}
 .trk{fill:none;stroke:var(--trk);stroke-width:5;stroke-linecap:round}.none{fill:none;stroke:none}
 .fl{fill:none;stroke-linecap:round;stroke-dasharray:1px var(--d);animation:fl 1s linear infinite}
 .fl.rev{animation-direction:reverse}
