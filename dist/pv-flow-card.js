@@ -360,7 +360,7 @@ class PvFlowCard extends HTMLElement {
     const socCol = soc == null ? "mut" : soc <= 10 ? "bad" : "bat";
     const cons = this._consumers(m), n = cons.length, pct = (i) => ((i + 0.5) / n) * W;
     // Gaps double from step to step and idle lines keep running unseen, so dots coincide where lines share a stretch.
-    const branch = (d, p, run = on(p)) => `<path d="${d}" class="trk"/><path d="${d}" class="fl" style="${dots(Math.abs(p || 0), [10, 20, 40, 80])};stroke:${run ? "var(--home)" : "none"};stroke-width:4"/>`;
+    const branch = (d, p, slow) => `<path d="${d}" class="trk"/><path d="${d}" class="fl" style="${dots(slow ? 0 : Math.abs(p || 0), [10, 20, 40, 80])}${slow ? ";animation-duration:9s" : ""};stroke:${on(p) ? "var(--home)" : "none"};stroke-width:4"/>`;
     const branches = cons.map((q, i) => {
       const x = r1(pct(i)), mid = H - 24, rad = Math.min(10, Math.abs(x - cx) / 2), dir = Math.sign(x - cx);
       const d = Math.abs(x - cx) < 2 ? `M${cx} 345 V${H}` : `M${cx} 345 V${mid - rad} Q${cx} ${mid} ${cx + dir * rad} ${mid} H${x - dir * rad} Q${x} ${mid} ${x} ${mid + rad} V${H}`;
@@ -462,11 +462,11 @@ class PvFlowCard extends HTMLElement {
     return out(key, min5 < 60 ? `${min5} min` : `${this._num(half, half % 1 ? 1 : 0)} h`, this._time(Math.round(at / 3e5) * 3e5), pct);
   }
 
-  /* The heat pump as an outdoor unit next to the line below the house. Up to `heat_pump_min` it only draws standby power and rests. */
+  /* The heat pump as an outdoor unit next to the line below the house. Up to `heat_pump_min` it only draws standby power: the unit rests, a few slow dots remain. */
   _heatPump(x, y, k, cx, branch) {
     const c = this._config, p = this._power(c.heat_pump), run = p != null && p > (+(c.heat_pump_min ?? 100) || 0), right = x + 44 * k;
     const fan = [0, 120, 240].map((a) => `<path d="M0 0C-4.5 -4 -4 -9.5 0 -10.8C3.5 -9 3.5 -4 0 0Z" transform="rotate(${a})"/>`).join("");
-    return `${branch(`M${cx} 345 V374 Q${cx} 384 ${cx - 10} 384 H${r1(right + 6)}`, p, run)}<g class="hp ${run ? "" : "off"}"${this._mi(c.heat_pump)}>
+    return `${branch(`M${cx} 345 V374 Q${cx} 384 ${cx - 10} 384 H${r1(right + 6)}`, p, !run)}<g class="hp ${run ? "" : "off"}"${this._mi(c.heat_pump)}>
         <rect x="${x}" y="${y}" width="${r1(cx - x - 8)}" height="62" fill="transparent"/>
         <g transform="translate(${x} ${y}) scale(${k})"><path d="M5 34h6v3h-6zM33 34h6v3h-6z" class="ft"/><rect width="44" height="34" rx="4" class="bx"/><circle cx="17" cy="17" r="12.5" class="rg"/><g transform="translate(17 17)"><g class="fan" style="animation-duration:${p >= 2000 ? 0.8 : p >= 1000 ? 1.3 : 2}s">${fan}</g><circle r="2.2" class="hub"/></g><path d="M34 9h6M34 14h6M34 19h6M34 24h6" class="gr"/></g>
         <text x="${r1(right + 12)}" y="374" class="big">${this._w2(p, false)}</text>

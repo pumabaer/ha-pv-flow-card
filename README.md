@@ -115,7 +115,7 @@ extras:
 | `battery_soc` | Total state of charge (empty = calculated from the producers, weighted by `battery_capacity`) |
 | `battery_min` | State of charge in % at which the battery stops discharging (default 10), for the remaining time |
 | `battery_restart` | State of charge in % from which it discharges again after being empty, e.g. 15 (empty = not shown) |
-| `heat_pump` / `heat_pump_min` | Power of the heat pump, drawn as an outdoor unit below the house / power in W above which it counts as running (default 100). Up to that it only draws standby power, stays grey and the fan stands still |
+| `heat_pump` / `heat_pump_min` | Power of the heat pump, drawn as an outdoor unit below the house / power in W above which it counts as running (default 100). Up to that it only draws standby power, stays grey, the fan stands still and only a few slow dots run on its line |
 | `autarky` / `self_consumption` | Self-sufficiency in % / self-consumption as power (empty = calculated) |
 | `extras` | Values at the top right: `entity`, `name`, `icon` |
 | `show_kpis`, `show_inverters`, `show_history`, `show_balance`, `show_forecast`, `show_savings` | `false` hides the section |
@@ -340,7 +340,7 @@ extras:
 | `battery_soc` | Ladestand gesamt (leer = aus den Erzeugern berechnet, gewichtet nach `battery_capacity`) |
 | `battery_min` | Ladestand in %, bei dem der Speicher aufhört zu entladen (Standard 10), für die Restzeit |
 | `battery_restart` | Ladestand in %, ab dem er nach „leer“ wieder entlädt, z. B. 15 (leer = wird nicht angezeigt) |
-| `heat_pump` / `heat_pump_min` | Leistung der Wärmepumpe, gezeichnet als Außengerät unter dem Haus / Leistung in W, ab der sie als laufend gilt (Standard 100). Bis dahin ist es nur Standby: Sie bleibt grau und der Lüfter steht |
+| `heat_pump` / `heat_pump_min` | Leistung der Wärmepumpe, gezeichnet als Außengerät unter dem Haus / Leistung in W, ab der sie als laufend gilt (Standard 100). Bis dahin ist es nur Standby: Sie bleibt grau, der Lüfter steht und auf der Linie laufen nur wenige, langsame Punkte |
 | `autarky` / `self_consumption` | Autarkie in % / Eigenverbrauch als Leistung (leer = berechnet) |
 | `extras` | Werte oben rechts: `entity`, `name`, `icon` |
 | `show_kpis`, `show_inverters`, `show_history`, `show_balance`, `show_forecast`, `show_savings` | `false` blendet den Bereich aus |
