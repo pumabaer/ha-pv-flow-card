@@ -18,7 +18,7 @@ const I18N = {
     confirm_on: "Einschalten?", on: "An", off: "Aus", no_data: "Noch keine Verlaufsdaten", setup: "Öffne den Editor und wähle deine Entitäten aus.",
     string: "Modul {0}", yield: "Ertrag", offline: "keine Daten",
     // Battery time: "|" and "~" split it into two lines, or join it with a dot or a space.
-    b_left: "noch ca. {0}|bis {1}", b_full: "voll in ca. {0}|um {1}", b_pct: "{2} in ca. {0}|um {1}", b_not_full: "heute nicht~mehr voll", b_not_pct: "heute nicht~mehr {2}", b_empty: "leer, wartet~auf Sonne", b_flip: "wechselt~gerade", b_left_long: "noch über~24 h", b_full_long: "voll erst in~über 24 h", b_pct_long: "{2} erst in~über 24 h",
+    b_left: "noch ca. {0}|bis {1}", b_full: "voll in ca. {0}|um {1}", b_pct: "{2} in ca. {0}|um {1}", b_not_full: "heute nicht~mehr voll", b_not_pct: "heute nicht~mehr {2}", b_empty: "leer, wartet~auf Sonne", heat_pump: "Wärmepumpe", b_flip: "wechselt~gerade", b_left_long: "noch über~24 h", b_full_long: "voll erst in~über 24 h", b_pct_long: "{2} erst in~über 24 h",
   },
   en: {
     today: "Today", day_yield: "Yield today", of_forecast: "of {0} expected", autarky: "Self-sufficiency",
@@ -31,7 +31,7 @@ const I18N = {
     average: "Daily average", payback: "Paid back", days_left: "{0} days left", limit: "Limit", confirm_off: "Turn off?",
     confirm_on: "Turn on?", on: "On", off: "Off", no_data: "No history yet", setup: "Open the editor and pick your entities.",
     string: "Panel {0}", yield: "Yield", offline: "no data",
-    b_left: "about {0} left|until {1}", b_full: "full in about {0}|at {1}", b_pct: "{2} in about {0}|at {1}", b_not_full: "not full~today", b_not_pct: "not {2}~today", b_empty: "empty, waits~for sun", b_flip: "changing~right now", b_left_long: "over 24 h~left", b_full_long: "full in~over 24 h", b_pct_long: "{2} in~over 24 h",
+    b_left: "about {0} left|until {1}", b_full: "full in about {0}|at {1}", b_pct: "{2} in about {0}|at {1}", b_not_full: "not full~today", b_not_pct: "not {2}~today", b_empty: "empty, waits~for sun", heat_pump: "Heat pump", b_flip: "changing~right now", b_left_long: "over 24 h~left", b_full_long: "full in~over 24 h", b_pct_long: "{2} in~over 24 h",
   },
 };
 
@@ -326,8 +326,8 @@ class PvFlowCard extends HTMLElement {
   }
 
   _scene(m, dark) {
-    const c = this._config, narrow = this._w < 560, sun = this._sun();
-    const W = narrow ? 400 : 900, H = 392, cx = W / 2, k = narrow ? 0.78 : 1, gx = narrow ? 54 : 130, bx = W - gx, y = 270;
+    const c = this._config, narrow = this._w < 560, sun = this._sun(), hp = !!c.heat_pump;
+    const W = narrow ? 400 : 900, H = hp ? 462 : 392, cx = W / 2, k = narrow ? 0.78 : 1, gx = narrow ? 54 : 130, bx = W - gx, y = 270;
     const max = +c.pv_max || 3000, load = clamp((m.pv || 0) / max, 0, 1), on = (v) => Math.abs(v || 0) >= 5;
     const arc = narrow ? 105 : 250, sx = sun.up ? cx - (c.invert_sun ? -1 : 1) * arc * Math.cos(Math.PI * sun.t) : cx + arc * 0.55, sy = sun.up ? 152 - 96 * Math.sin(Math.PI * sun.t) : 76;
     const flow = (d, v, col, rev) => {
@@ -359,13 +359,15 @@ class PvFlowCard extends HTMLElement {
     const left = this._batTime(m.inv, m.bat, c.battery_power ? this._mean(c.battery_power) : means.length && !means.includes(null) ? means.reduce((a, v) => a + v, 0) : null)?.lines || [];
     const socCol = soc == null ? "mut" : soc <= 10 ? "bad" : "bat";
     const cons = this._consumers(m), n = cons.length, pct = (i) => ((i + 0.5) / n) * W;
+    // Gaps double from step to step and idle lines keep running unseen, so dots coincide where lines share a stretch.
+    const branch = (d, p, run = on(p)) => `<path d="${d}" class="trk"/><path d="${d}" class="fl" style="${dots(Math.abs(p || 0), [10, 20, 40, 80])};stroke:${run ? "var(--home)" : "none"};stroke-width:4"/>`;
     const branches = cons.map((q, i) => {
-      const x = r1(pct(i)), mid = 368, rad = Math.min(10, Math.abs(x - cx) / 2), dir = Math.sign(x - cx);
+      const x = r1(pct(i)), mid = H - 24, rad = Math.min(10, Math.abs(x - cx) / 2), dir = Math.sign(x - cx);
       const d = Math.abs(x - cx) < 2 ? `M${cx} 345 V${H}` : `M${cx} 345 V${mid - rad} Q${cx} ${mid} ${cx + dir * rad} ${mid} H${x - dir * rad} Q${x} ${mid} ${x} ${mid + rad} V${H}`;
-      // Gaps double from step to step and idle lines keep running unseen, so dots coincide where lines share a stretch.
-      return `<path d="${d}" class="trk"/><path d="${d}" class="fl" style="${dots(Math.abs(q.p || 0), [10, 20, 40, 80])};stroke:${on(q.p) ? "var(--home)" : "none"};stroke-width:4"/>`;
+      return branch(d, q.p);
     }).join("");
-    const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(this._t("sun"))} ${this._w2(m.pv, false)}, ${esc(this._t("home"))} ${this._w2(m.home, false)}, ${esc(this._t("grid"))} ${this._w2(m.grid, false)}">
+    const pump = hp ? this._heatPump(narrow ? 22 : cx - 300, 354, narrow ? 1.5 : 1.7, cx, branch) : "";
+    const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(this._t("sun"))} ${this._w2(m.pv, false)}, ${esc(this._t("home"))} ${this._w2(m.home, false)}, ${esc(this._t("grid"))} ${this._w2(m.grid, false)}${hp ? `, ${esc(this._t("heat_pump"))} ${this._w2(this._power(c.heat_pump), false)}` : ""}">
       <defs>
         <radialGradient id="glow"><stop offset="0" stop-color="var(--sun)" stop-opacity=".55"/><stop offset=".35" stop-color="var(--sun)" stop-opacity=".16"/><stop offset="1" stop-color="var(--sun)" stop-opacity="0"/></radialGradient>
         <linearGradient id="gnd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--ground)" stop-opacity=".9"/><stop offset="1" stop-color="var(--ground)" stop-opacity="0"/></linearGradient>
@@ -382,7 +384,7 @@ class PvFlowCard extends HTMLElement {
       </g>
       ${flow(`M${gx + 42} ${y} H${cx - wall - 4}`, m.grid, (m.grid || 0) < 0 ? "exp" : "grid", (m.grid || 0) < 0)}
       ${m.hasBat ? flow(`M${cx + wall + 4} ${y} H${bx - bw / 2 - 8}`, m.bat, "bat", !chg) : ""}
-      ${branches}
+      ${branches}${pump}
       <g${this._mi(c.home_power)}>
         <rect x="${cx - wall}" y="236" width="${wall * 2}" height="109" rx="10" class="house"/>
         <polygon points="${cx - 104 * k},244 ${cx - 70 * k},165 ${cx + 70 * k},165 ${cx + 104 * k},244" class="roof"/>
@@ -460,10 +462,22 @@ class PvFlowCard extends HTMLElement {
     return out(key, min5 < 60 ? `${min5} min` : `${this._num(half, half % 1 ? 1 : 0)} h`, this._time(Math.round(at / 3e5) * 3e5), pct);
   }
 
-  /* The three largest consumers right now, highest first; everything else is part of the last tile. */
+  /* The heat pump as an outdoor unit next to the line below the house. Up to `heat_pump_min` it only draws standby power and rests. */
+  _heatPump(x, y, k, cx, branch) {
+    const c = this._config, p = this._power(c.heat_pump), run = p != null && p > (+(c.heat_pump_min ?? 100) || 0), right = x + 44 * k;
+    const fan = [0, 120, 240].map((a) => `<path d="M0 0C-4.5 -4 -4 -9.5 0 -10.8C3.5 -9 3.5 -4 0 0Z" transform="rotate(${a})"/>`).join("");
+    return `${branch(`M${cx} 345 V374 Q${cx} 384 ${cx - 10} 384 H${r1(right + 6)}`, p, run)}<g class="hp ${run ? "" : "off"}"${this._mi(c.heat_pump)}>
+        <rect x="${x}" y="${y}" width="${r1(cx - x - 8)}" height="62" fill="transparent"/>
+        <g transform="translate(${x} ${y}) scale(${k})"><path d="M5 34h6v3h-6zM33 34h6v3h-6z" class="ft"/><rect width="44" height="34" rx="4" class="bx"/><circle cx="17" cy="17" r="12.5" class="rg"/><g transform="translate(17 17)"><g class="fan" style="animation-duration:${p >= 2000 ? 0.8 : p >= 1000 ? 1.3 : 2}s">${fan}</g><circle r="2.2" class="hub"/></g><path d="M34 9h6M34 14h6M34 19h6M34 24h6" class="gr"/></g>
+        <text x="${r1(right + 12)}" y="374" class="big">${this._w2(p, false)}</text>
+        <text x="${r1(right + 12)}" y="404" class="cap">${this._t("heat_pump")}</text>
+      </g>`;
+  }
+
+  /* The three largest consumers right now, highest first; everything else is part of the last tile. The heat pump has its own place. */
   _consumers(m) {
-    const list = this._config.consumers.filter((x) => x.entity).slice(0, MAX_CONSUMERS).map((x) => ({ id: x.entity, p: this._power(x.entity), icon: x.icon || this._st(x.entity)?.attributes?.icon || "mdi:power-plug", name: this._name(x.entity, x.name) })).sort((a, b) => (b.p ?? -1) - (a.p ?? -1)).slice(0, 3);
-    if (list.length && m.home != null) list.push({ p: Math.max(0, m.home - list.reduce((a, x) => a + (x.p || 0), 0)), icon: "mdi:dots-horizontal", name: this._t("rest") });
+    const hp = this._config.heat_pump, list = this._config.consumers.filter((x) => x.entity && x.entity !== hp).slice(0, MAX_CONSUMERS).map((x) => ({ id: x.entity, p: this._power(x.entity), icon: x.icon || this._st(x.entity)?.attributes?.icon || "mdi:power-plug", name: this._name(x.entity, x.name) })).sort((a, b) => (b.p ?? -1) - (a.p ?? -1)).slice(0, 3);
+    if (list.length && m.home != null) list.push({ p: Math.max(0, m.home - (this._power(hp) || 0) - list.reduce((a, x) => a + (x.p || 0), 0)), icon: "mdi:dots-horizontal", name: this._t("rest") });
     return list;
   }
 
@@ -651,6 +665,8 @@ ha-icon{--mdc-icon-size:18px;color:var(--tx2);flex:none;display:inline-flex}
 .house{fill:var(--node);stroke:var(--line);stroke-width:1.5}.roof{fill:var(--roof);stroke:var(--line);stroke-width:1.5;stroke-linejoin:round}
 .cell{fill:var(--cell)}.lit{fill:var(--sun);transition:opacity .8s,fill .8s;pointer-events:none}
 .node{fill:var(--node);stroke-width:2}.cap2{fill:var(--line)}.ico{fill:var(--tx)}
+.hp .bx{fill:var(--node);stroke:var(--home);stroke-width:1.8}.hp .rg{fill:none;stroke:var(--line);stroke-width:1.5}.hp .fan{fill:var(--home);transform-origin:0 0;animation:hp 2s linear infinite}.hp .hub{fill:var(--tx)}.hp .ft{fill:var(--mut)}.hp .gr{fill:none;stroke:var(--mut);stroke-width:1.6;stroke-linecap:round}
+.hp.off .bx{stroke:var(--line)}.hp.off .fan{fill:var(--mut);animation:none}.hp.off .big{fill:var(--tx2)}@keyframes hp{to{transform:rotate(360deg)}}
 .cons{display:grid;gap:8px}.con{display:flex;align-items:center;justify-content:center;gap:8px;padding:8px;border-radius:12px;background:var(--box);border:1px solid var(--bd);min-width:0}.con span{min-width:0}.con b{display:block;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.con i{display:block;font-style:normal;font-size:12px;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.con.dim{opacity:.6}
 .narrow .con{flex-direction:column;gap:2px;text-align:center;padding:8px 2px}.narrow .con span{width:100%}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
@@ -682,13 +698,13 @@ button{font:inherit;color:var(--tx);background:none;border:0;cursor:pointer}
 .seg{display:flex;border:1px solid var(--line);border-radius:99px;padding:2px}.seg button{padding:4px 12px;border-radius:99px;font-size:13px;color:var(--tx2)}.seg [aria-pressed=true]{background:var(--trk);color:var(--tx)}
 .empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:40px 16px;text-align:center;color:var(--tx2)}.empty b{color:var(--tx);font-size:18px}.empty ha-icon{--mdc-icon-size:44px;color:var(--sun)}
 .narrow{padding:14px}.narrow .kpis,.narrow .invs{grid-template-columns:1fr 1fr}.narrow .kpi{padding:10px 12px}.narrow .kpi>b{font-size:24px}.narrow .inv{padding:10px}.narrow .invs .ln{grid-template-columns:1fr auto}.narrow .ln .bar{grid-column:1/-1;grid-row:2}.narrow .pill{padding:0 9px 0 6px;font-size:12px}
-@media (prefers-reduced-motion:reduce){.fl,.star{animation:none}.fl{stroke-dasharray:none;opacity:.8}.bar i,.bt i,.lit{transition:none}}
+@media (prefers-reduced-motion:reduce){.fl,.star,.hp .fan{animation:none}.fl{stroke-dasharray:none;opacity:.8}.bar i,.bt i,.lit{transition:none}}
 `;
 
 /* ---------------------------------------------------------------- editor */
 const E = {
   de: {
-    general: "Allgemein", live: "Live-Werte", inverters: "Erzeuger", consumers: "Verbraucher", consumers_help: "Bis zu 10 Verbraucher. Die Karte zeigt immer die drei mit der höchsten Leistung, der größte steht links. Alles andere steckt in „Übriges“.", roof: "Dachplan", roof_help: "Bau das Dach als Raster nach: Feld antippen und ein Modul zuweisen. Felder ohne Modul bleiben auf der Karte leer. Ist gar kein Modul zugewiesen, verteilt die Karte sie selbst.", roof_fill: "Module aus Erzeugern übernehmen", roof_columns: "Felder nebeneinander", roof_rows: "Reihen übereinander", roof_empty: "leer", roof_clear: "Feld leeren", roof_pos: "Reihe {y}, Feld {x}", m_left: "Nach links", m_right: "Nach rechts", m_up: "Nach oben", m_down: "Nach unten", roof_entity: "Modul (leer = Leerfeld)", invert_sun: "Sonne läuft von rechts nach links (Dach von Süden gesehen)", day: "Tageswerte und Ertrag", forecast: "Prognose", savings: "Ersparnis", extras: "Zusatzwerte oben rechts",
+    general: "Allgemein", live: "Live-Werte", inverters: "Erzeuger", consumers: "Verbraucher", consumers_help: "Bis zu 10 Verbraucher. Die Karte zeigt immer die drei mit der höchsten Leistung, der größte steht links. Alles andere steckt in „Übriges“.", heat_pump_panel: "Wärmepumpe", heat_pump: "Leistung der Wärmepumpe (leer = nicht anzeigen)", heat_pump_min: "Läuft ab mehr als (leer = 100 W)", roof: "Dachplan", roof_help: "Bau das Dach als Raster nach: Feld antippen und ein Modul zuweisen. Felder ohne Modul bleiben auf der Karte leer. Ist gar kein Modul zugewiesen, verteilt die Karte sie selbst.", roof_fill: "Module aus Erzeugern übernehmen", roof_columns: "Felder nebeneinander", roof_rows: "Reihen übereinander", roof_empty: "leer", roof_clear: "Feld leeren", roof_pos: "Reihe {y}, Feld {x}", m_left: "Nach links", m_right: "Nach rechts", m_up: "Nach oben", m_down: "Nach unten", roof_entity: "Modul (leer = Leerfeld)", invert_sun: "Sonne läuft von rechts nach links (Dach von Süden gesehen)", day: "Tageswerte und Ertrag", forecast: "Prognose", savings: "Ersparnis", extras: "Zusatzwerte oben rechts",
     title: "Titel", theme: "Aussehen", theme_dark: "Immer dunkel", theme_auto: "Wie Home Assistant (hell/dunkel)", show_kpis: "Kennzahlen", show_inverters: "Erzeuger", show_history: "Verlauf 24 h", show_balance: "Tagesbilanz", show_forecast: "Prognose", show_savings: "Ersparnis",
     pv_power: "PV-Leistung gesamt", pv_max: "Maximale PV-Leistung (W)", home_power: "Hausverbrauch", grid_power: "Netzleistung (positiv = Bezug)", invert_grid: "Netz-Vorzeichen umdrehen", battery_power: "Batterieleistung gesamt (positiv = entlädt)", invert_battery: "Batterie-Vorzeichen umdrehen", battery_soc: "Ladestand gesamt (leer = aus Erzeugern berechnet)", battery_min: "Entlädt bis (leer = 10 %)", battery_restart: "Entlädt danach wieder ab", autarky: "Autarkie (leer = berechnet)", self_consumption: "Eigenverbrauch (leer = berechnet)",
     name: "Name", power: "Ausgangsleistung", temperature: "Temperatur Wechselrichter", strings: "Module / Strings", string_max: "Max. Leistung je Modul (W)", soc: "Batterie Ladestand", b_power: "Batterie Leistung", b_temp: "Batterie Temperatur", battery_capacity: "Batteriegröße (kWh)", switch: "Schalter", limit: "Ausgangsgrenze (Zahl)", entity: "Entität", icon: "Symbol",
@@ -697,7 +713,7 @@ const E = {
     add: "Hinzufügen", remove: "Entfernen", up: "Nach oben", new: "Neu",
   },
   en: {
-    general: "General", live: "Live values", inverters: "Producers", consumers: "Consumers", consumers_help: "Up to 10 consumers. The card always shows the three with the highest power, the largest on the left. Everything else is part of \"Other\".", roof: "Roof plan", roof_help: "Rebuild your roof as a grid: tap a field and assign a module. Fields without a module stay empty on the card. If no module is assigned at all, the card arranges them itself.", roof_fill: "Take modules from producers", roof_columns: "Fields side by side", roof_rows: "Rows", roof_empty: "empty", roof_clear: "Clear field", roof_pos: "Row {y}, field {x}", m_left: "Move left", m_right: "Move right", m_up: "Move up", m_down: "Move down", roof_entity: "Module (empty = empty field)", invert_sun: "Sun moves from right to left (roof seen from the south)", day: "Daily values and yield", forecast: "Forecast", savings: "Savings", extras: "Extra values top right",
+    general: "General", live: "Live values", inverters: "Producers", consumers: "Consumers", consumers_help: "Up to 10 consumers. The card always shows the three with the highest power, the largest on the left. Everything else is part of \"Other\".", heat_pump_panel: "Heat pump", heat_pump: "Heat pump power (empty = not shown)", heat_pump_min: "Running above (empty = 100 W)", roof: "Roof plan", roof_help: "Rebuild your roof as a grid: tap a field and assign a module. Fields without a module stay empty on the card. If no module is assigned at all, the card arranges them itself.", roof_fill: "Take modules from producers", roof_columns: "Fields side by side", roof_rows: "Rows", roof_empty: "empty", roof_clear: "Clear field", roof_pos: "Row {y}, field {x}", m_left: "Move left", m_right: "Move right", m_up: "Move up", m_down: "Move down", roof_entity: "Module (empty = empty field)", invert_sun: "Sun moves from right to left (roof seen from the south)", day: "Daily values and yield", forecast: "Forecast", savings: "Savings", extras: "Extra values top right",
     title: "Title", theme: "Appearance", theme_dark: "Always dark", theme_auto: "Follow Home Assistant", show_kpis: "Key figures", show_inverters: "Producers", show_history: "24 h history", show_balance: "Daily balance", show_forecast: "Forecast", show_savings: "Savings",
     pv_power: "Total PV power", pv_max: "Maximum PV power (W)", home_power: "Home consumption", grid_power: "Grid power (positive = import)", invert_grid: "Invert grid sign", battery_power: "Total battery power (positive = discharging)", invert_battery: "Invert battery sign", battery_soc: "Total state of charge (empty = computed from producers)", battery_min: "Discharges down to (empty = 10 %)", battery_restart: "Discharges again from", autarky: "Self-sufficiency (empty = computed)", self_consumption: "Self-consumption (empty = computed)",
     name: "Name", power: "Output power", temperature: "Inverter temperature", strings: "Panels / strings", string_max: "Max. power per panel (W)", soc: "Battery state of charge", b_power: "Battery power", b_temp: "Battery temperature", battery_capacity: "Battery size (kWh)", switch: "Switch", limit: "Output limit (number)", entity: "Entity", icon: "Icon",
@@ -742,6 +758,7 @@ class PvFlowCardEditor extends HTMLElement {
         { name: "switch", selector: { entity: { filter: [{ domain: ["switch", "input_boolean"] }] } } }, { name: "limit", selector: { entity: { filter: [{ domain: ["number", "input_number"] }] } } },
       ] },
       { key: "roof", icon: "mdi:view-grid-plus-outline", roof: true },
+      { key: "heat_pump_panel", icon: "mdi:heat-pump", schema: [sensor("heat_pump", "power"), watt("heat_pump_min")] },
       { key: "consumers", icon: "mdi:power-plug", list: true, max: MAX_CONSUMERS, help: "consumers_help", title: (i) => i.name || i.entity, schema: [sensor("entity", "power"), pair({ name: "name", selector: { text: {} } }, { name: "icon", selector: { icon: {} } })] },
       { key: "day", icon: "mdi:calendar-today", schema: ["day_pv", "day_home", "day_import", "day_export", "day_charge", "day_discharge", "month_pv", "total_pv"].map((n) => sensor(n)) },
       { key: "forecast", icon: "mdi:weather-partly-cloudy", schema: [{ name: "forecast", selector: { entity: { multiple: true, reorder: true, filter: [{ domain: "sensor" }] } } }] },

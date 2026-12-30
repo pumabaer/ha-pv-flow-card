@@ -20,6 +20,7 @@ The pictures show made-up demo data.
 ### What the card shows
 
 - **Energy flow:** The sun moves across the sky with the time of day, at night the moon and the next sunrise appear. Every panel or string on the roof lights up according to its power: pale orange at low power, rich yellow from 60 % of its maximum. The dots show where the power is flowing, and the more power, the more dots: grid, battery and the three largest consumers out of up to ten, the rest is shown as "Other".
+- **Heat pump (optional):** An outdoor unit with its own line below the house. The fan turns while it runs, faster at higher power. It no longer appears among the consumers then.
 - **Key figures:** Yield compared to the forecast, self-sufficiency, self-consumption and today's savings.
 - **Battery time:** How long the battery lasts or takes to charge: first to the minimum, then to the restart level, then to 100 %. It uses the mean power of the last ten minutes, so it is an estimate. Each battery needs its `battery_capacity`.
 - **Producers:** Any number of inverters with output, panels, temperature and battery. Optionally with an on/off switch and a slider for the output limit.
@@ -81,10 +82,11 @@ inverters:
     power: sensor.balcony_power
     strings: [sensor.balcony_panel_power]
     switch: switch.balcony
+heat_pump: sensor.heat_pump_power
 consumers:
-  - entity: sensor.heat_pump_power
-    name: Heat pump
-    icon: mdi:heat-pump
+  - entity: sensor.washing_machine_power
+    name: Washing machine
+    icon: mdi:washing-machine
 day_pv: sensor.pv_energy_today
 day_home: sensor.home_energy_today
 day_import: sensor.grid_import_today
@@ -113,6 +115,7 @@ extras:
 | `battery_soc` | Total state of charge (empty = calculated from the producers, weighted by `battery_capacity`) |
 | `battery_min` | State of charge in % at which the battery stops discharging (default 10), for the remaining time |
 | `battery_restart` | State of charge in % from which it discharges again after being empty, e.g. 15 (empty = not shown) |
+| `heat_pump` / `heat_pump_min` | Power of the heat pump, drawn as an outdoor unit below the house / power in W above which it counts as running (default 100). Up to that it only draws standby power, stays grey and the fan stands still |
 | `autarky` / `self_consumption` | Self-sufficiency in % / self-consumption as power (empty = calculated) |
 | `extras` | Values at the top right: `entity`, `name`, `icon` |
 | `show_kpis`, `show_inverters`, `show_history`, `show_balance`, `show_forecast`, `show_savings` | `false` hides the section |
@@ -127,7 +130,7 @@ extras:
 | `battery_soc` / `battery_power` / `battery_temperature` | State of charge, power and temperature of the battery on this inverter |
 | `battery_capacity` | Battery size in kWh |
 | `switch` / `limit` | On/off switch / output limit (`number` or `input_number`) |
-| `consumers` | `entity`, `name`, `icon` – up to ten. The card shows the three with the highest power, the largest first, and next to them "Other": the house consumption minus these three |
+| `consumers` | `entity`, `name`, `icon` – up to ten. The card shows the three with the highest power, the largest first, and next to them "Other": the house consumption minus these three (and minus `heat_pump`) |
 
 #### Roof plan (`roof`, optional)
 
@@ -242,6 +245,7 @@ Die Bilder zeigen erfundene Beispieldaten.
 ### Was die Karte zeigt
 
 - **Energiefluss:** Die Sonne wandert mit der Tageszeit über den Himmel, nachts erscheinen Mond und nächster Sonnenaufgang. Jedes Modul oder jeder String auf dem Dach leuchtet je nach Leistung: zartes Orange bei wenig Leistung, sattes Gelb ab 60 % des Maximums. Die Punkte zeigen, wohin der Strom fließt, und je mehr Leistung, desto mehr Punkte: Netz, Speicher und die drei größten von bis zu zehn Verbrauchern, der Rest steht als „Übriges“ da.
+- **Wärmepumpe (optional):** Ein Außengerät mit eigener Linie unter dem Haus. Der Lüfter dreht sich, solange sie läuft, bei mehr Leistung schneller. Bei den Verbrauchern taucht sie dann nicht mehr auf.
 - **Kennzahlen:** Ertrag gegen Prognose, Autarkie, Eigenverbrauch und heute gespart.
 - **Restzeit des Speichers:** Wie lange der Speicher noch hält oder lädt: erst bis zum Minimum, dann bis zur Wiederanlauf-Grenze, dann bis 100 %. Gerechnet wird mit der mittleren Leistung der letzten zehn Minuten, es ist also eine Schätzung. Jeder Speicher braucht dafür seine `battery_capacity`.
 - **Erzeuger:** Beliebig viele Wechselrichter mit Leistung, Modulen, Temperatur und Speicher. Auf Wunsch mit Schalter und Schieberegler für die Ausgangsgrenze.
@@ -303,10 +307,11 @@ inverters:
     power: sensor.balkon_leistung
     strings: [sensor.balkon_modul_leistung]
     switch: switch.balkon
+heat_pump: sensor.warmepumpe_leistung
 consumers:
-  - entity: sensor.warmepumpe_leistung
-    name: Wärmepumpe
-    icon: mdi:heat-pump
+  - entity: sensor.waschmaschine_leistung
+    name: Waschmaschine
+    icon: mdi:washing-machine
 day_pv: sensor.pv_ertrag_heute
 day_home: sensor.verbrauch_heute
 day_import: sensor.netzbezug_heute
@@ -335,6 +340,7 @@ extras:
 | `battery_soc` | Ladestand gesamt (leer = aus den Erzeugern berechnet, gewichtet nach `battery_capacity`) |
 | `battery_min` | Ladestand in %, bei dem der Speicher aufhört zu entladen (Standard 10), für die Restzeit |
 | `battery_restart` | Ladestand in %, ab dem er nach „leer“ wieder entlädt, z. B. 15 (leer = wird nicht angezeigt) |
+| `heat_pump` / `heat_pump_min` | Leistung der Wärmepumpe, gezeichnet als Außengerät unter dem Haus / Leistung in W, ab der sie als laufend gilt (Standard 100). Bis dahin ist es nur Standby: Sie bleibt grau und der Lüfter steht |
 | `autarky` / `self_consumption` | Autarkie in % / Eigenverbrauch als Leistung (leer = berechnet) |
 | `extras` | Werte oben rechts: `entity`, `name`, `icon` |
 | `show_kpis`, `show_inverters`, `show_history`, `show_balance`, `show_forecast`, `show_savings` | `false` blendet den Bereich aus |
@@ -349,7 +355,7 @@ extras:
 | `battery_soc` / `battery_power` / `battery_temperature` | Ladestand, Leistung und Temperatur des Speichers an diesem Wechselrichter |
 | `battery_capacity` | Speichergröße in kWh |
 | `switch` / `limit` | Schalter / Ausgangsgrenze (`number` oder `input_number`) |
-| `consumers` | `entity`, `name`, `icon` – bis zu zehn. Die Karte zeigt die drei mit der höchsten Leistung, den größten zuerst, und daneben „Übriges“: den Hausverbrauch ohne diese drei |
+| `consumers` | `entity`, `name`, `icon` – bis zu zehn. Die Karte zeigt die drei mit der höchsten Leistung, den größten zuerst, und daneben „Übriges“: den Hausverbrauch ohne diese drei (und ohne `heat_pump`) |
 
 #### Dachplan (`roof`, optional)
 
