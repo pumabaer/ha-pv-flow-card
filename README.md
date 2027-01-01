@@ -118,6 +118,8 @@ extras:
 | `battery_min` | State of charge in % at which the battery stops discharging (default 10), for the remaining time |
 | `battery_restart` | State of charge in % from which it discharges again after being empty, e.g. 15 (empty = not shown) |
 | `heat_pump` / `heat_pump_min` | Power of the heat pump, drawn as an outdoor unit below the house / power in W above which it counts as running (default 100). Up to that it only draws standby power, stays grey, the fan stands still and only a few slow dots run on its line |
+| `heat_pump_heat` | Heat output of the heat pump (kW or W, not an energy counter in kWh). Colours the running unit from yellow over orange to red; without it the unit stays blue |
+| `heat_pump_heat_low` / `heat_pump_heat_mid` / `heat_pump_heat_high` | Thresholds in kW: yellow up to (default 2) / orange at (default halfway) / red from (default 10) |
 | `autarky` / `self_consumption` | Self-sufficiency in % / self-consumption as power (empty = calculated) |
 | `extras` | Values at the top right: `entity`, `name`, `icon` |
 | `show_kpis`, `show_inverters`, `show_history`, `show_balance`, `show_forecast`, `show_savings` | `false` hides the section |
@@ -345,6 +347,8 @@ extras:
 | `battery_min` | Ladestand in %, bei dem der Speicher aufhört zu entladen (Standard 10), für die Restzeit |
 | `battery_restart` | Ladestand in %, ab dem er nach „leer“ wieder entlädt, z. B. 15 (leer = wird nicht angezeigt) |
 | `heat_pump` / `heat_pump_min` | Leistung der Wärmepumpe, gezeichnet als Außengerät unter dem Haus / Leistung in W, ab der sie als laufend gilt (Standard 100). Bis dahin ist es nur Standby: Sie bleibt grau, der Lüfter steht und auf der Linie laufen nur wenige, langsame Punkte |
+| `heat_pump_heat` | Heizleistung der Wärmepumpe (kW oder W, kein Energiezähler in kWh). Färbt das laufende Gerät von Gelb über Orange nach Rot; ohne diese Angabe bleibt es blau |
+| `heat_pump_heat_low` / `heat_pump_heat_mid` / `heat_pump_heat_high` | Schwellwerte in kW: gelb bis (Standard 2) / orange bei (Standard: genau dazwischen) / rot ab (Standard 10) |
 | `autarky` / `self_consumption` | Autarkie in % / Eigenverbrauch als Leistung (leer = berechnet) |
 | `extras` | Werte oben rechts: `entity`, `name`, `icon` |
 | `show_kpis`, `show_inverters`, `show_history`, `show_balance`, `show_forecast`, `show_savings` | `false` blendet den Bereich aus |
