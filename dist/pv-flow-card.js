@@ -2,7 +2,7 @@
  * PV Flow Card – one card for a whole PV system in Home Assistant.
  * No build step, no dependencies. Configure it in the UI editor.
  */
-const VERSION = "2026.12.10";
+const VERSION = "2027.1.0";
 
 /* ------------------------------------------------------------------ i18n */
 const I18N = {
