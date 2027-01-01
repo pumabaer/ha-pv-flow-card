@@ -24,7 +24,7 @@ The pictures show made-up demo data.
 - **Heat pump (optional):** An outdoor unit with its own line below the house. The fan turns while it runs, faster at higher power. It no longer appears among the consumers then.
 - **Several batteries:** Two to four batteries appear one below the other, each with its own line, state of charge, power and size. The card takes them from the producers, there is nothing extra to set up. A single battery keeps the large symbol, more than four are combined into one.
 - **Key figures:** Yield compared to the forecast, self-sufficiency, self-consumption and today's savings.
-- **Battery time:** How long the battery lasts or takes to charge: first to the minimum, then to the restart level, then to 100 %. It uses the mean power of the last ten minutes, so it is an estimate. Each battery needs its `battery_capacity`.
+- **Battery time:** How long the battery lasts or takes to charge: first to the minimum, then to the restart level, then to 100 %. It uses the mean power of the last ten minutes, while charging of the last thirty, so it is an estimate. While the sun is up, charging is assumed to follow the sun until sunset. If that is not enough, the card shows how full the battery will get today. Each battery needs its `battery_capacity`.
 - **Producers:** Any number of inverters with output, panels, temperature and battery. Optionally with an on/off switch and a slider for the output limit.
 - **History:** Solar, home and battery over the last 24 hours, with values when you point at it.
 - **Daily balance:** Own and grid power, export, battery charged and discharged, yield of the month and in total.
@@ -251,7 +251,7 @@ Die Bilder zeigen erfundene Beispieldaten.
 - **Wärmepumpe (optional):** Ein Außengerät mit eigener Linie unter dem Haus. Der Lüfter dreht sich, solange sie läuft, bei mehr Leistung schneller. Bei den Verbrauchern taucht sie dann nicht mehr auf.
 - **Mehrere Speicher:** Zwei bis vier Speicher stehen untereinander, jeder mit eigener Linie, Ladestand, Leistung und Größe. Die Karte nimmt sie aus den Erzeugern, extra einstellen muss man nichts. Ein einzelner Speicher behält das große Symbol, mehr als vier werden zu einem zusammengefasst.
 - **Kennzahlen:** Ertrag gegen Prognose, Autarkie, Eigenverbrauch und heute gespart.
-- **Restzeit des Speichers:** Wie lange der Speicher noch hält oder lädt: erst bis zum Minimum, dann bis zur Wiederanlauf-Grenze, dann bis 100 %. Gerechnet wird mit der mittleren Leistung der letzten zehn Minuten, es ist also eine Schätzung. Jeder Speicher braucht dafür seine `battery_capacity`.
+- **Restzeit des Speichers:** Wie lange der Speicher noch hält oder lädt: erst bis zum Minimum, dann bis zur Wiederanlauf-Grenze, dann bis 100 %. Gerechnet wird mit der mittleren Leistung der letzten zehn Minuten, beim Laden der letzten dreißig, es ist also eine Schätzung. Solange die Sonne scheint, folgt die Ladeleistung dabei dem Sonnenstand bis zum Untergang. Reicht das nicht, zeigt die Karte, wie voll der Speicher heute noch wird („heute bis ca. 85 %“). Jeder Speicher braucht dafür seine `battery_capacity`.
 - **Erzeuger:** Beliebig viele Wechselrichter mit Leistung, Modulen, Temperatur und Speicher. Auf Wunsch mit Schalter und Schieberegler für die Ausgangsgrenze.
 - **Verlauf:** Sonne, Haus und Speicher der letzten 24 Stunden, mit Werten beim Zeigen auf die Kurve.
 - **Tagesbilanz:** Eigener Strom und Netzstrom, Einspeisung, Speicher geladen und entladen, Ertrag im Monat und gesamt.

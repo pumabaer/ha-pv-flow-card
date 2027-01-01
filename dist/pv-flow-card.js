@@ -18,7 +18,7 @@ const I18N = {
     confirm_on: "Einschalten?", on: "An", off: "Aus", no_data: "Noch keine Verlaufsdaten", setup: "Öffne den Editor und wähle deine Entitäten aus.",
     string: "Modul {0}", yield: "Ertrag", offline: "keine Daten",
     // Battery time: "|" and "~" split it into two lines, or join it with a dot or a space.
-    b_left: "noch ca. {0}|bis {1}", b_full: "voll in ca. {0}|um {1}", b_pct: "{2} in ca. {0}|um {1}", b_not_full: "heute nicht~mehr voll", b_not_pct: "heute nicht~mehr {2}", b_empty: "leer, wartet~auf Sonne", heat_pump: "Wärmepumpe", b_flip: "wechselt~gerade", b_left_long: "noch über~24 h", b_full_long: "voll erst in~über 24 h", b_pct_long: "{2} erst in~über 24 h",
+    b_left: "noch ca. {0}|bis {1}", b_full: "voll in ca. {0}|um {1}", b_pct: "{2} in ca. {0}|um {1}", b_upto: "heute bis~ca. {2}", b_empty: "leer, wartet~auf Sonne", heat_pump: "Wärmepumpe", b_flip: "wechselt~gerade", b_left_long: "noch über~24 h", b_full_long: "voll erst in~über 24 h", b_pct_long: "{2} erst in~über 24 h",
   },
   en: {
     today: "Today", day_yield: "Yield today", of_forecast: "of {0} expected", autarky: "Self-sufficiency",
@@ -31,7 +31,7 @@ const I18N = {
     average: "Daily average", payback: "Paid back", days_left: "{0} days left", limit: "Limit", confirm_off: "Turn off?",
     confirm_on: "Turn on?", on: "On", off: "Off", no_data: "No history yet", setup: "Open the editor and pick your entities.",
     string: "Panel {0}", yield: "Yield", offline: "no data",
-    b_left: "about {0} left|until {1}", b_full: "full in about {0}|at {1}", b_pct: "{2} in about {0}|at {1}", b_not_full: "not full~today", b_not_pct: "not {2}~today", b_empty: "empty, waits~for sun", heat_pump: "Heat pump", b_flip: "changing~right now", b_left_long: "over 24 h~left", b_full_long: "full in~over 24 h", b_pct_long: "{2} in~over 24 h",
+    b_left: "about {0} left|until {1}", b_full: "full in about {0}|at {1}", b_pct: "{2} in about {0}|at {1}", b_upto: "today up to~about {2}", b_empty: "empty, waits~for sun", heat_pump: "Heat pump", b_flip: "changing~right now", b_left_long: "over 24 h~left", b_full_long: "full in~over 24 h", b_pct_long: "{2} in~over 24 h",
   },
 };
 
@@ -73,8 +73,8 @@ const grid = (l) => { const nc = Math.ceil(l.length / (l.length > 3 ? 2 : 1)); r
 
 const MAX_CONSUMERS = 10;
 
-/* Window for the mean battery power in ms. */
-const AVG = 600000;
+/* Windows for the mean battery power in ms: longer while charging, so one cloud does not decide the day. */
+const AVG = 600000, AVG_CHARGE = 1800000;
 
 /* Flow dots: the more power, the smaller the gap between them. All dots move at the same pace. */
 const gapOf = (w, gaps) => gaps[w >= 1000 ? 0 : w >= 300 ? 1 : w >= 100 ? 2 : 3];
@@ -446,26 +446,35 @@ class PvFlowCard extends HTMLElement {
     const ids = [...new Set([this._config.battery_power, ...this._config.inverters.map((i) => i.battery_power)].filter(Boolean))];
     if (!ids.length) return;
     const now = Date.now();
-    const hist = await this._hass.callWS({ type: "history/history_during_period", start_time: new Date(now - AVG).toISOString(), end_time: new Date(now).toISOString(), entity_ids: ids, minimal_response: true, no_attributes: true, significant_changes_only: false }).catch(() => ({}));
+    const hist = await this._hass.callWS({ type: "history/history_during_period", start_time: new Date(now - AVG_CHARGE).toISOString(), end_time: new Date(now).toISOString(), entity_ids: ids, minimal_response: true, no_attributes: true, significant_changes_only: false }).catch(() => ({}));
     for (const id of ids) {
       const rows = (hist[id] || []).map((x) => [(x.lu ?? x.lc) * 1000, parseFloat(x.s)]), last = rows.length ? rows[rows.length - 1][0] : 0;
       if (rows.length) this._pw[id] = [...rows, ...(this._pw[id] || []).filter((x) => x[0] > last + 1)];
     }
     this._render();
   }
-  /* Mean power over the window, weighted by how long each value stood. */
+  /* Mean power over the window, weighted by how long each value stood. While charging the long window
+     counts, unless it still holds so much discharging that it says otherwise. */
   _mean(id) {
-    const s = this._st(id), t = Date.parse(s?.last_updated), now = Date.now(), from = now - AVG;
+    const s = this._st(id), t = Date.parse(s?.last_updated), now = Date.now(), from = now - AVG_CHARGE;
     if (!s || !t) return null;
     const l = (this._pw[id] ||= []);
     if (!l.length || t > l[l.length - 1][0] + 1) l.push([t, parseFloat(s.state)]);
     while (l.length > 1 && l[1][0] <= from) l.shift();
-    let sum = 0, dur = 0;
-    l.forEach(([a, v], i) => {
-      const d = (l[i + 1]?.[0] ?? now) - Math.max(a, from);
-      if (d > 0 && Number.isFinite(v)) { sum += v * d; dur += d; }
-    });
-    return dur < 60000 ? null : (sum / dur) * ({ kW: 1000, MW: 1e6 }[this._unit(id)] || 1) * (this._config.invert_battery ? -1 : 1);
+    const sign = ({ kW: 1000, MW: 1e6 }[this._unit(id)] || 1) * (this._config.invert_battery ? -1 : 1);
+    const over = (win) => {
+      let sum = 0, dur = 0;
+      l.forEach(([a, v], i) => {
+        const d = (l[i + 1]?.[0] ?? now) - Math.max(a, now - win);
+        if (d > 0 && Number.isFinite(v)) { sum += v * d; dur += d; }
+      });
+      return dur < 60000 ? null : (sum / dur) * sign;
+    };
+    if (parseFloat(s.state) * sign < 0) {
+      const long = over(AVG_CHARGE);
+      if (long != null && long < 0) return long;
+    }
+    return over(AVG);
   }
   /* How long the given batteries last, or take to charge, at the current pace. Returns up to two lines. */
   _batTime(list, power, mean) {
@@ -480,13 +489,34 @@ class PvFlowCard extends HTMLElement {
     if (Math.abs(mean) < 5 || mean > 0 !== power > 0) return out("b_flip");
     const goal = power > 0 ? min : soc < min ? min : soc < again ? again : 100;
     const kwh = bats.reduce((a, i) => a + Math.max(0, power > 0 ? i.soc - goal : goal - i.soc) * i.battery_capacity, 0) / 100;
-    const h = (kwh * 1000) / Math.abs(mean), at = Date.now() + h * 36e5, pct = `${this._num(goal, 0)} %`;
-    const set = Date.parse(this._st("sun.sun")?.attributes?.next_setting);
-    if (power < 0 && this._sun().up && set && at > set) return out(goal === 100 ? "b_not_full" : "b_not_pct", "", "", pct);
+    let h = (kwh * 1000) / Math.abs(mean), at = Date.now() + h * 36e5;
+    const pct = `${this._num(goal, 0)} %`;
+    const day = power < 0 && kwh > 0 ? this._sunLeft() : null;
+    if (day) {
+      const need = (kwh * 1000) / Math.abs(mean), t = day.time(need);
+      // Not enough sun left: show how full it gets instead, in steps of 5 %.
+      if (t == null) return out("b_upto", "", "", `${this._num(clamp(Math.round((soc + ((goal - soc) * day.hours) / need) / 5) * 5, Math.round(soc), goal - 1), 0)} %`);
+      at = t;
+      h = (at - Date.now()) / 36e5;
+    }
     const key = power > 0 ? "b_left" : goal === 100 ? "b_full" : "b_pct";
     if (h > 24) return out(`${key}_long`, "", "", pct);
     const min5 = Math.max(5, Math.round(h * 12) * 5), half = Math.round(h * 2) / 2;
     return out(key, min5 < 60 ? `${min5} min` : `${this._num(half, half % 1 ? 1 : 0)} h`, this._time(Math.round(at / 3e5) * 3e5), pct);
+  }
+
+  /* The charge power follows the sun: a half sine from sunrise to sunset, equal to the present pace now
+     (the middle of the long window). `hours` is what is left until sunset, counted in hours at that pace.
+     `time(h)` is when h such hours have passed, or null if the day is too short. */
+  _sunLeft() {
+    const sun = this._sun(), set = Date.parse(this._st("sun.sun")?.attributes?.next_setting);
+    if (!sun.up || !sun.rise || !set) return null;
+    const rise = sun.rise > Date.now() ? sun.rise - 864e5 : sun.rise, len = set - rise;
+    const x = clamp((Date.now() - rise) / len, 0, 1), mid = clamp(x - AVG_CHARGE / 2 / len, 0, 1);
+    // Early in the day the sine is close to zero: never expect more than about twice the present pace.
+    const ref = Math.max(Math.sin(Math.PI * mid), mid < 0.5 ? 0.5 : 0.2);
+    const k = len / 36e5 / Math.PI / ref, hours = k * (Math.cos(Math.PI * x) + 1);
+    return { hours, time: (h) => (h > hours ? null : rise + (Math.acos(clamp(Math.cos(Math.PI * x) - h / k, -1, 1)) / Math.PI) * len) };
   }
 
   /* Two to four batteries, one below the other, each with its own line to the house. */
